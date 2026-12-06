@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="Randhawa Bro's Inventory Manager Banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070b0a"/>
+      <stop offset="55%" stop-color="#0a1c17"/>
+      <stop offset="100%" stop-color="#141812"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="60%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <pattern id="grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M 34 0 L 0 0 0 34" fill="none" stroke="#10b981" stroke-opacity="0.08" stroke-width="1"/>
+    </pattern>
+    <style>
+      .t { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 800; letter-spacing: -1px; }
+      .m { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      @keyframes scan { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(42px); } }
+      @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+      .laser { animation: scan 2.4s ease-in-out infinite; }
+      .dot { animation: pulse 1.6s ease-in-out infinite; }
+    </style>
+  </defs>
+  <rect width="1200" height="300" rx="18" fill="url(#bg)"/>
+  <rect width="1200" height="300" rx="18" fill="url(#grid)"/>
+  <circle cx="980" cy="140" r="165" fill="#10b981" opacity="0.09"/>
+
+  <g transform="translate(64, 58)">
+    <rect width="290" height="28" rx="14" fill="#0d261e" stroke="#10b981" stroke-opacity="0.45"/>
+    <circle cx="16" cy="14" r="4.5" fill="#fbbf24" class="dot"/>
+    <text x="30" y="18.5" class="m" font-size="11.5" fill="#6ee7b7" letter-spacing="1.1">MULTI-TENANT GST &amp; RETAIL SAAS</text>
+
+    <text x="0" y="78" class="t" font-size="44" fill="#f8fafc">Randhawa Bro's <tspan fill="url(#gold)">Inventory</tspan></text>
+    <text x="2" y="112" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16.5" fill="#94a3b8">
+      9 MSME store presets, CGST/SGST/IGST billing, voice &amp; barcode POS, Neon Postgres + Drive backup.
+    </text>
+
+    <g transform="translate(0, 140)">
+      <rect x="0" y="0" width="126" height="30" rx="8" fill="#0f1d19" stroke="#1e3a31"/>
+      <text x="14" y="19" class="m" font-size="12" fill="#34d399">⚛️ React 19</text>
+      <rect x="136" y="0" width="144" height="30" rx="8" fill="#0f1d19" stroke="#1e3a31"/>
+      <text x="150" y="19" class="m" font-size="12" fill="#fbbf24">🧾 GST Billing</text>
+      <rect x="290" y="0" width="136" height="30" rx="8" fill="#0f1d19" stroke="#1e3a31"/>
+      <text x="304" y="19" class="m" font-size="12" fill="#38bdf8">🎙️ Voice POS</text>
+      <rect x="436" y="0" width="140" height="30" rx="8" fill="#0f1d19" stroke="#1e3a31"/>
+      <text x="450" y="19" class="m" font-size="12" fill="#a78bfa">🐘 Neon Postgres</text>
+    </g>
+  </g>
+
+  <!-- Right Barcode + GST Card -->
+  <g transform="translate(835, 48)">
+    <rect width="300" height="204" rx="16" fill="#0b1714" stroke="#14532d" stroke-width="1.4"/>
+    <text x="20" y="28" class="m" font-size="11" fill="#6ee7b7">LIVE POS // GSTIN VALIDATED</text>
+    <!-- Barcode lines -->
+    <g transform="translate(24, 48)" fill="#e2e8f0">
+      <rect x="0" y="0" width="4" height="44"/>
+      <rect x="8" y="0" width="2" height="44"/>
+      <rect x="14" y="0" width="6" height="44"/>
+      <rect x="24" y="0" width="3" height="44"/>
+      <rect x="32" y="0" width="5" height="44"/>
+      <rect x="42" y="0" width="2" height="44"/>
+      <rect x="48" y="0" width="7" height="44"/>
+      <rect x="60" y="0" width="3" height="44"/>
+      <rect x="68" y="0" width="5" height="44"/>
+      <rect x="78" y="0" width="2" height="44"/>
+      <rect x="84" y="0" width="6" height="44"/>
+      <rect x="94" y="0" width="4" height="44"/>
+      <line class="laser" x1="-6" y1="2" x2="108" y2="2" stroke="#fbbf24" stroke-width="2.2"/>
+    </g>
+    <text x="150" y="66" class="m" font-size="11" fill="#94a3b8">CGST 9% + SGST 9%</text>
+    <text x="150" y="88" class="t" font-size="22" fill="#34d399">₹2,480.00</text>
+    <rect x="20" y="114" width="260" height="1" fill="#1e3a31"/>
+    <text x="20" y="140" class="m" font-size="11" fill="#cbd5e1">Presets: Kirana · Cafe · Pharmacy</text>
+    <text x="20" y="160" class="m" font-size="11" fill="#94a3b8">Books · Electrical · Auto · Hardware</text>
+    <text x="20" y="182" class="m" font-size="10.5" fill="#fbbf24">Super Admin /admin · Audit Log</text>
+  </g>
+</svg>
