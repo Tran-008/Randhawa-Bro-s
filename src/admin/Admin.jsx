@@ -27,9 +27,9 @@ function Login({ onDone }) {
     try {
       await adminCompanies();
       onDone();
-    } catch {
+    } catch (e) {
       await supabase.auth.signOut();
-      setErr("This account is not an administrator.");
+      setErr(e.status === 403 ? "This account is not an administrator." : `Server error: ${e.message}`);
       setBusy(false);
     }
   };
