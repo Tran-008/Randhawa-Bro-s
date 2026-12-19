@@ -1,87 +1,48 @@
-<div align="center">
+# Randhawa Bro's Inventory Manager
 
-<img src="./assets/banner.svg" alt="Randhawa Bro's Inventory Manager" width="100%" />
+Stock, billing and GST for small businesses. Owners create their own company; a super admin approves it. Data is stored in Supabase, the app runs on Vercel.
 
-<br/><br/>
+## 1. Supabase project
+1. Create a project at supabase.com (free tier is fine for testing).
+2. **SQL Editor** → paste the whole of `schema.sql` → Run.
+3. **Authentication → URL Configuration**: set *Site URL* to your Vercel address (e.g. `https://your-app.vercel.app`). Keep "Confirm email" on. Owners get a confirmation link by email.
+4. **Authentication → Users → Add user**: create the super admin account (use a long, unique password and store it in a password manager). Tick "Auto Confirm User".
+5. **SQL Editor**, run once (replace the email with the admin's):
+   `insert into admins (user_id) select id from auth.users where email = 'admin@yourdomain.com';`
+6. Copy from **Project Settings → API**: the Project URL and the `anon` key (public) and the `service_role` key (secret).
 
-[![React](https://img.shields.io/badge/React-19-0f172a?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-5.4-0f172a?style=for-the-badge&logo=vite&logoColor=646CFF)](https://vite.dev/)
-[![Neon Postgres](https://img.shields.io/badge/Neon-Serverless_Postgres-0f172a?style=for-the-badge&logo=postgresql&logoColor=34D399)](https://neon.tech/)
-[![Vercel](https://img.shields.io/badge/Vercel-Serverless_API-0f172a?style=for-the-badge&logo=vercel&logoColor=FFFFFF)](https://vercel.com/)
-[![GST Ready](https://img.shields.io/badge/India_GST-CGST_%7C_SGST_%7C_IGST-0f172a?style=for-the-badge&color=FBBF24)](#-indian-gst--billing-engine)
+## 2. Vercel environment variables
+Set these in **Project → Settings → Environment Variables**, then redeploy.
 
-**A multi-tenant Indian MSME inventory, POS billing, and GST management platform — supporting 9 tailored business presets, voice & barcode stock updates, Google Drive / local backups, Neon Postgres persistence, and a dedicated Super Admin console.**
+| Name | Where it is used | Secret? |
+|---|---|---|
+| `SUPABASE_URL` | server | no |
+| `SUPABASE_SERVICE_ROLE_KEY` | server only (never shown to browsers) | **yes** |
+| `VITE_SUPABASE_URL` | browser | no |
+| `VITE_SUPABASE_ANON_KEY` | browser | no |
+| `VITE_GOOGLE_CLIENT_ID` | optional, Google Drive backup | no |
 
-</div>
+Never paste keys into chat or commit them to git.
 
----
+## 3. Deploy
+Import the project into Vercel (framework: Vite) or upload the folder, add the variables, and deploy.
 
-## ✨ Key Features
+## 4. Check it works
+1. Open the site → **Create account** → confirm the email link → sign in.
+2. Fill in company details → **Send company for approval**. The owner sees "Waiting for approval".
+3. Open `/admin` and sign in with the super admin account → **Approvals** → **Approve**.
+4. The owner refreshes (or signs in again) and opens the workspace.
 
-- **9 Pre-Configured Business Presets:** Tailored categories, units, expiry/ISBN/brand metadata, and low-stock thresholds for:
-  - 🛒 **Kirana / Grocery** · 🍽️ **Restaurant & Cafe** *(recipe-driven raw ingredient deduction)* · 📚 **Book Depot** *(ISBN-first)*
-  - ⚡ **Electrical Shop** · 🚗 **Auto Spares & Garage** · 🔧 **Service Center** *(non-stock labour/repairs)*
-  - 🔨 **Hardware & Tools** · 💊 **Medical Store / Pharmacy** · 👕 **Garments & Boutique**
-- **Indian GST Billing Engine (`src/lib/gst.js`):**
-  - Supports standard GST slabs (`0%`, `5%`, `12%`, `18%`, `28%`) with GST-inclusive MRP tax extraction.
-  - Validates 15-character **GSTIN** format and automatically splits **CGST + SGST** (intra-state) vs. **IGST** (inter-state) across 36 Indian states/UTs.
-- **Voice & Barcode Stock Workflows:** Natural-language voice commands (e.g., *"Add 25 packets of Maggi"*, *"Sold 2 pcs of Air Filter"*) and barcode scanning alongside printable invoices.
-- **Multi-Tenant Architecture & Super Admin (`/admin`):**
-  - Owner dashboard at `/` with per-company JSONB state in **Neon Postgres** (`companies`, `users`, `audit_log`).
-  - Super Admin portal at `/admin` to onboard businesses, issue one-time temporary owner passwords (`must_change`), reset credentials, and inspect the timestamped audit trail.
-- **Resilient Backups (`src/lib/backup.js`):** One-click JSON export to local disk (`showSaveFilePicker` / download) or the owner's **Google Drive** (`drive.file` scope).
+The owner app never links to `/admin`. The admin area is separate and read-only for company data.
 
----
+## Notes
+- WhatsApp receipts: tapping **Share on WhatsApp** asks for the customer's mobile number, then opens WhatsApp on the device for the owner to press send. WhatsApp text cannot attach the PDF.
+- Backups: USB/local folder (Chrome/Edge) or download; Google Drive needs `VITE_GOOGLE_CLIENT_ID` and Google's OAuth approval.
+- Customer data is visible to the platform operator. Tell owners this in your terms (DPDP Act 2023).
 
-## 📂 Project Structure
-
-```text
-Randhawa-Bro-s/
-├── index.html & admin.html                 # Owner POS app (/) and Super Admin console (/admin)
-├── schema.sql                              # Neon Postgres schema (companies, users, audit_log)
-├── api/
-│   ├── login.js & change-password.js       # Salted auth & mandatory first-login password rotation
-│   ├── company.js                          # Authenticated company inventory & billing sync
-│   ├── _lib/auth.js                        # Token & password hashing helpers
-│   └── admin/                              # Super Admin endpoints (companies, company, reset-password, audit)
-├── src/
-│   ├── App.jsx & admin/Admin.jsx           # Main POS workspace & Super Admin UI
-│   └── lib/
-│       ├── gst.js                          # GSTIN validation & CGST/SGST/IGST math
-│       ├── backup.js                       # Local disk + Google Drive JSON backup & restore
-│       ├── inventory.jsx                   # Shared presets & stock helpers
-│       └── api.js                          # Frontend API client
-└── Randhawa Bro's Inventory Manager Pitch Deck.pptx
+## Local development
 ```
-
----
-
-## 🚀 Setup & Run
-
-### 1. Database & Vercel Setup
-1. In **Vercel → Storage**, create a **Neon Postgres** database (automatically injects `DATABASE_URL`).
-2. Open the **Neon SQL Editor**, paste [`schema.sql`](schema.sql), and execute it.
-3. Under **Vercel → Settings → Environment Variables**, add:
-   - `AUTH_SECRET`: random secret (at least 32 characters)
-   - `SUPER_ADMIN_PASSWORD_HASH`: `salt:hash` credential string
-   - `VITE_GOOGLE_CLIENT_ID` *(optional)*: OAuth client ID for Google Drive backup
-4. Redeploy.
-
-### 2. Run Locally
-
-```bash
-git clone https://github.com/Tran-008/Randhawa-Bro-s.git
-cd Randhawa-Bro-s
 npm install
 npm run dev
 ```
-
-> Use `vercel dev` if you want the serverless `/api/*` routes running locally alongside the Vite frontend.
-
----
-
-<div align="center">
-
-Built by **[Tran-008](https://github.com/Tran-008)**
-
-</div>
+Create a `.env.local` with the two `VITE_` variables. The `/api` routes need `vercel dev`.
