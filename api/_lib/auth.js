@@ -39,8 +39,9 @@ export async function requireOwner(req) {
 // Super admin: a signed-in user listed in the admins table. Owners never appear there.
 export async function requireAdmin(req) {
   const user = await currentUser(req);
-  const { data } = await db().from("admins").select("user_id").eq("user_id", user.id).maybeSingle();
-  if (!data) throw httpError(403, "Not an administrator.");
+  const { data, error } = await db().from("admins").select("user_id").eq("user_id", user.id).maybeSingle();
+  if (error) throw httpError(500, `Admin check failed: ${error.message}`);
+  if (!data) throw httpError(403, `Not an administrator. Checked user ${user.id}; no matching row in admins.`);
   return user;
 }
 
