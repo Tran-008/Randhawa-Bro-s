@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   Store, LayoutDashboard, ShoppingCart, Receipt, PackageSearch, PackagePlus, PlusCircle,
-  Settings as SettingsIcon, LogOut, AlertTriangle, PackageX, Printer, X, Download, Briefcase, ShieldCheck, Sparkles,
+  Settings as SettingsIcon, LogOut, AlertTriangle, Clock, PackageX, Printer, X, Download, Briefcase, ShieldCheck, Sparkles,
 } from "lucide-react";
 import {
   PRESETS, PRESET_ORDER, ACCENT, HomePage, Toasts, useToasts, Card, Chip, EmptyState, Field, Notice, INPUT, btnPrimary,
@@ -9,7 +9,8 @@ import {
   SellPage, StockPage, UpdateStockPage, AddNewPage, InvoicesPage, StatusChips, metaValue,
 } from "./lib/inventory.jsx";
 import { computeTax, GST_RATES, INDIAN_STATES, stateName, isValidGSTIN, stateFromGSTIN } from "./lib/gst.js";
-import { login, changePassword, saveCompany, getCompany, getToken, setToken } from "./lib/api.js";
+import { saveCompany, getCompany, createCompany, clearMustChange } from "./lib/api.js";
+import { supabase } from "./lib/supa.js";
 import { makeBackup, saveBackupToDisk, readBackupFile, uploadToDrive, whatsappLink } from "./lib/backup.js";
 
 /* ───────────────────────── helpers ───────────────────────── */
@@ -261,32 +262,52 @@ function downloadInvoiceFile(inv, paper = "a4") {
   } catch { return false; }
 }
 
-/* ───────────────────────── landing + auth ───────────────────────── */
+/* ───────────────────────── landing + auth (Supabase) ───────────────────────── */
 
 function Landing({ onAuth }) {
   return (
-    <HomePage onLaunch={() => onAuth("signin")} onSignIn={() => onAuth("signin")} onOpenBusiness={() => onAuth("signin")} />
+    <HomePage onLaunch={() => onAuth("signup")} onSignIn={() => onAuth("signin")} onOpenBusiness={() => onAuth("signup")} />
   );
 }
 
-function AuthScreen({ onBack, onDone }) {
-  const [f, setF] = useState({ loginId: "", password: "" });
+// mode: "signin" | "signup" | "forgot"
+function AuthScreen({ mode: start, onBack, onNotice }) {
+  const [mode, setMode] = useState(start);
+  const [f, setF] = useState({ name: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => { setF((p) => ({ ...p, [k]: e.target.value })); setError(""); };
 
   const submit = async () => {
-    if (!f.loginId.trim() || !f.password) return setError("Enter your login ID and password.");
+    const email = f.email.trim();
+    if (!email.includes("@")) return setError("Enter a valid email address.");
     setBusy(true); setError("");
     try {
-      const res = await login(f.loginId.trim(), f.password);
-      setToken(res.token);
-      onDone(res);
+      if (mode === "forgot") {
+        const { error: e } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+        if (e) throw e;
+        onNotice("If that email has an account, a reset link is on its way.");
+        return;
+      }
+      if (!f.password) throw new Error("Enter your password.");
+      if (mode === "signup") {
+        if (!f.name.trim()) throw new Error("Enter your name.");
+        if (f.password.length < 8) throw new Error("Password must be at least 8 characters.");
+        const { data, error: e } = await supabase.auth.signUp({ email, password: f.password, options: { data: { name: f.name.trim() }, emailRedirectTo: window.location.origin } });
+        if (e) throw e;
+        if (!data.session) return onNotice(`We sent a confirmation link to ${email}. Open it, then sign in here.`);
+        return; // session exists: Root takes over
+      }
+      const { error: e } = await supabase.auth.signInWithPassword({ email, password: f.password });
+      if (e) throw e;
     } catch (e) {
-      setError(e.message);
+      setError(friendly(e.message));
       setBusy(false);
     }
   };
+
+  const title = mode === "signup" ? "Create your account" : mode === "forgot" ? "Reset password" : "Sign in";
+  const cta = busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "forgot" ? "Send reset link" : "Sign in";
 
   return (
     <div className="grid min-h-screen bg-white lg:grid-cols-2">
@@ -299,9 +320,9 @@ function AuthScreen({ onBack, onDone }) {
         </div>
         <div className="relative max-w-md">
           <h2 className="text-4xl font-bold leading-tight">Stock, billing and GST, in one place.</h2>
-          <p className="mt-4 text-indigo-100">Your company's login is issued by Randhawa Bro's. Ask your administrator if you don't have one.</p>
+          <p className="mt-4 text-indigo-100">Create your company, then wait for approval. Once approved, your stock, invoices and backups are ready to use.</p>
           <ul className="mt-8 space-y-3 text-sm text-indigo-50">
-            <li className="flex gap-2"><ShieldCheck size={16} /> Passwords are stored securely on the server</li>
+            <li className="flex gap-2"><ShieldCheck size={16} /> Your data is kept on secure servers</li>
             <li className="flex gap-2"><Receipt size={16} /> CGST+SGST or IGST invoices, chosen automatically</li>
             <li className="flex gap-2"><Sparkles size={16} /> Backups to USB and Google Drive</li>
           </ul>
@@ -312,21 +333,74 @@ function AuthScreen({ onBack, onDone }) {
       <div className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-sm">
           <button onClick={onBack} className="mb-8 text-xs font-medium text-slate-500 hover:text-slate-900">← Back to home</button>
-          <h1 className="text-2xl font-bold text-slate-900">Sign in</h1>
-          <p className="mt-1 text-sm text-slate-500">Use the login ID and password from your administrator.</p>
+          <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
           <div className="mt-8 space-y-4">
-            <Field label="Login ID">
-              <input value={f.loginId} onChange={set("loginId")} onKeyDown={enterKey(submit)} autoComplete="username" placeholder="e.g. thind-electricals" className={INPUT} />
+            {mode === "signup" && (
+              <Field label="Your name">
+                <input value={f.name} onChange={set("name")} autoComplete="name" className={INPUT} />
+              </Field>
+            )}
+            <Field label="Email">
+              <input type="email" value={f.email} onChange={set("email")} onKeyDown={enterKey(submit)} autoComplete="email" placeholder="you@example.com" className={INPUT} />
             </Field>
-            <Field label="Password">
-              <input type="password" value={f.password} onChange={set("password")} onKeyDown={enterKey(submit)} autoComplete="current-password" placeholder="Your password" className={INPUT} />
-            </Field>
+            {mode !== "forgot" && (
+              <Field label={mode === "signup" ? "Password (at least 8 characters)" : "Password"}>
+                <input type="password" value={f.password} onChange={set("password")} onKeyDown={enterKey(submit)}
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"} className={INPUT} />
+              </Field>
+            )}
             {error && <Notice tone="error">{error}</Notice>}
-            <button onClick={submit} disabled={busy} className={primaryBtn}>{busy ? "Signing in…" : "Sign in"}</button>
+            <button onClick={submit} disabled={busy} className={primaryBtn}>{cta}</button>
+          </div>
+          <div className="mt-6 space-y-2 text-sm">
+            {mode === "signin" && <button onClick={() => setMode("forgot")} className="block text-indigo-600 hover:underline">Forgot password?</button>}
+            {mode === "signin" && <button onClick={() => setMode("signup")} className="block text-slate-600 hover:underline">New here? Create an account</button>}
+            {mode !== "signin" && <button onClick={() => setMode("signin")} className="block text-slate-600 hover:underline">Back to sign in</button>}
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+function friendly(msg = "") {
+  if (/invalid login/i.test(msg)) return "Email or password is incorrect.";
+  if (/email not confirmed/i.test(msg)) return "Please confirm your email first. Check your inbox for the link.";
+  if (/already registered|already been registered/i.test(msg)) return "An account with this email already exists. Sign in instead.";
+  return msg;
+}
+
+function SimpleCard({ children }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">{children}</div>
+    </div>
+  );
+}
+
+function PendingScreen({ name, status, onSignOut, onRefresh }) {
+  if (status === "pending") {
+    return (
+      <SimpleCard>
+        <Clock className="mx-auto text-amber-500" size={36} />
+        <h1 className="mt-4 text-xl font-bold text-slate-900">Waiting for approval</h1>
+        <p className="mt-2 text-sm text-slate-600">Your company <b>{name}</b> has been sent for review. You will be able to open the workspace once it is approved.</p>
+        <div className="mt-6 flex justify-center gap-3">
+          <button onClick={onRefresh} className={primaryBtn}>Check again</button>
+          <button onClick={onSignOut} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Sign out</button>
+        </div>
+      </SimpleCard>
+    );
+  }
+  const text = status === "rejected"
+    ? "This company request was not approved. Please contact Randhawa Bro's for help."
+    : "This company's access is paused. Please contact Randhawa Bro's for help.";
+  return (
+    <SimpleCard>
+      <h1 className="text-xl font-bold text-slate-900">Access not available</h1>
+      <p className="mt-2 text-sm text-slate-600">{text}</p>
+      <button onClick={onSignOut} className="mt-6 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Sign out</button>
+    </SimpleCard>
   );
 }
 
@@ -340,10 +414,12 @@ function ChangePasswordScreen({ companyName, onDone, onLogout }) {
     if (p1 !== p2) return setError("The two passwords don't match.");
     setBusy(true); setError("");
     try {
-      await changePassword(p1);
+      const { error: e } = await supabase.auth.updateUser({ password: p1 });
+      if (e) throw e;
+      await clearMustChange().catch(() => {});
       onDone();
     } catch (e) {
-      setError(e.message);
+      setError(friendly(e.message));
       setBusy(false);
     }
   };
@@ -352,7 +428,7 @@ function ChangePasswordScreen({ companyName, onDone, onLogout }) {
       <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">{companyName}</p>
         <h1 className="mt-2 text-xl font-bold text-slate-900">Choose a new password</h1>
-        <p className="mt-1 text-sm text-slate-500">Your temporary password has to be changed before you continue.</p>
+        <p className="mt-1 text-sm text-slate-500">Please set your own password before you continue.</p>
         <div className="mt-6 space-y-4">
           <Field label="New password (at least 8 characters)">
             <input type="password" value={p1} onChange={(e) => { setP1(e.target.value); setError(""); }} className={INPUT} autoComplete="new-password" />
@@ -439,12 +515,13 @@ function validateCompany(v, { requireBusiness }) {
   return "";
 }
 
-function CompanySetup({ account, onSave }) {
+function CompanySetup({ account, onSave, onSignOut }) {
   const [v, setV] = useState({
     name: "", gstin: "", state: "", address: "", businessId: "kirana",
     customLabel: "", customCats: "", customUnits: "pcs, box, kg, litre, set", expiry: false,
   });
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const submit = () => {
     const err = validateCompany(v, { requireBusiness: true });
@@ -460,7 +537,8 @@ function CompanySetup({ account, onSave }) {
         },
       }),
     };
-    onSave(company);
+    setBusy(true); setError("");
+    onSave(company).catch((e) => { setError(e.message); setBusy(false); });
   };
 
   return (
@@ -468,12 +546,13 @@ function CompanySetup({ account, onSave }) {
       <div className="mx-auto max-w-2xl">
         <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Step 2 of 2</p>
         <h1 className="mt-2 text-2xl font-bold text-slate-900">Set up your company</h1>
-        <p className="mt-1 text-sm text-slate-600">Signed in as {account.name} ({account.email}). Each account is linked to one company. You can edit the details later, but not the business type.</p>
+        <p className="mt-1 text-sm text-slate-600">Signed in as {account.name} ({account.email}). Each account is linked to one company. After you send it, it will be reviewed before you can start.</p>
         <Card className="mt-6">
           <div className="space-y-6">
             <CompanyFields value={v} onChange={(nv) => { setV(nv); setError(""); }} showBusiness />
             {error && <Notice tone="error">{error}</Notice>}
-            <button onClick={submit} className={primaryBtn}>Create company and open workspace</button>
+            <button onClick={submit} disabled={busy} className={primaryBtn}>{busy ? "Sending for approval…" : "Send company for approval"}</button>
+            <button onClick={onSignOut} className="text-xs text-slate-500 hover:text-slate-800">Sign out</button>
             <p className="text-xs text-slate-500">Leave GSTIN empty if you are not GST-registered. Invoices will then be issued as a bill of supply, with no tax.</p>
           </div>
         </Card>
@@ -825,6 +904,7 @@ function Workspace({ account, initialData, onLogout }) {
   const [cart, setCart] = useState([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [viewInvoice, setViewInvoice] = useState(null);
+  const [waInvoice, setWaInvoice] = useState(null);
   const { toasts, toast, dismiss } = useToasts();
 
   const firstRun = useRef(true);
@@ -996,13 +1076,9 @@ function Workspace({ account, initialData, onLogout }) {
     setCart([]);
     toast("All items, recipes and invoices were cleared.", "info");
   };
-  const logout = () => { setToken(""); onLogout(); };
+  const logout = () => onLogout();
   const restoreData = (d) => setData(d);
-  const shareWhatsApp = (inv) => {
-    const link = whatsappLink(inv.customer.phone, `Hello${inv.customer.name ? ` ${inv.customer.name}` : ""}, your invoice #${inv.number} from ${company.name} for ${money(inv.total)} is ready. Thank you for your business.`);
-    if (!link) return toast("Add the customer's 10-digit mobile number to share on WhatsApp.", "warn");
-    window.open(link, "_blank", "noopener");
-  };
+  const shareWhatsApp = (inv) => setWaInvoice(inv);
 
   const title = NAV.find((n) => n.key === page)?.label || "";
   const initials = account.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -1078,7 +1154,59 @@ function Workspace({ account, initialData, onLogout }) {
         <CheckoutModal company={company} lines={taxLines(cart, items, recipes, registered)} onConfirm={completeSale} onCancel={() => setCheckoutOpen(false)} />
       )}
       <InvoiceModal invoice={viewInvoice} onClose={() => setViewInvoice(null)} onPrint={printInv} onDownload={downloadInv} onWhatsApp={shareWhatsApp} />
+      {waInvoice && <WhatsAppPrompt invoice={waInvoice} onClose={() => setWaInvoice(null)} />}
       <Toasts toasts={toasts} dismiss={dismiss} />
+    </div>
+  );
+}
+
+/* ───────────────────────── WhatsApp receipt (opens WhatsApp on this device) ───────────────────────── */
+
+function receiptText(inv) {
+  const t = inv.tax;
+  const lines = inv.lines.map((l, i) => `${i + 1}. ${l.name} — ${l.qty} × ${money(l.price)} = ${money(l.qty * l.price)}`);
+  const tax = !inv.registered ? [] : t.taxType === "IGST"
+    ? [`Taxable: ${money(t.taxable)}`, `IGST: ${money(t.igst)}`]
+    : [`Taxable: ${money(t.taxable)}`, `CGST: ${money(t.cgst)}`, `SGST: ${money(t.sgst)}`];
+  return [
+    `*${inv.company.name}*`,
+    inv.company.gstin ? `GSTIN ${inv.company.gstin}` : "",
+    `${inv.registered ? "Tax invoice" : "Bill of supply"} #${inv.number} · ${inv.date || ""}`,
+    ...lines,
+    ...tax,
+    `*Total: ${money(inv.total)}*`,
+    "Thank you for your business.",
+  ].filter(Boolean).join("\n");
+}
+
+function WhatsAppPrompt({ invoice, onClose }) {
+  const [phone, setPhone] = useState(invoice.customer?.phone || "");
+  const [error, setError] = useState("");
+  const send = () => {
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length !== 10 && !(digits.length === 12 && digits.startsWith("91"))) return setError("Enter a valid 10-digit mobile number.");
+    const link = whatsappLink(digits, receiptText(invoice));
+    if (!link) return setError("Enter a valid 10-digit mobile number.");
+    window.open(link, "_blank", "noopener");
+    onClose();
+  };
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-900/50" onClick={onClose} />
+      <div className="relative w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+        <h3 className="font-semibold text-slate-900">Send receipt on WhatsApp</h3>
+        <p className="mt-1 text-xs text-slate-500">WhatsApp will open on this device with the receipt ready. Press send in WhatsApp to deliver it.</p>
+        <div className="mt-4 space-y-3">
+          <Field label="Customer's mobile number">
+            <input value={phone} onChange={(e) => { setPhone(e.target.value); setError(""); }} onKeyDown={enterKey(send)} inputMode="tel" placeholder="10-digit mobile" className={INPUT} autoFocus />
+          </Field>
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="flex gap-2">
+            <button onClick={onClose} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button onClick={send} className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">Open WhatsApp</button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1086,53 +1214,76 @@ function Workspace({ account, initialData, onLogout }) {
 /* ───────────────────────── root ───────────────────────── */
 
 export default function Root() {
-  // session: { role, companyName, name, mustChange, data }
-  const [session, setSession] = useState(null);
-  const [checking, setChecking] = useState(Boolean(getToken()));
-  const [screen, setScreen] = useState("landing");
+  // account: { name, email } from the Supabase session. company: server state for this owner.
+  const [account, setAccount] = useState(null);
+  const [company, setCompany] = useState(null); // { status, name, mustChange, data } | { missing: true }
+  const [checking, setChecking] = useState(true);
+  const [screen, setScreen] = useState("landing"); // landing | signin | signup | forgot
+  const [notice, setNotice] = useState("");
+  const [recovering, setRecovering] = useState(false);
 
-  useEffect(() => {
-    if (!getToken()) return;
-    getCompany()
-      .then((c) => setSession({ role: "owner", companyName: c.name, name: c.data.company.name, data: c.data, mustChange: false }))
-      .catch(() => setToken(""))
-      .finally(() => setChecking(false));
-  }, []);
-
-  const onSignedIn = async (res) => {
-    if (res.role !== "owner") return;
-    const base = { role: "owner", companyName: res.companyName, name: res.name || res.companyName, mustChange: res.mustChange };
-    if (res.mustChange) return setSession({ ...base, data: null });
-    const c = await getCompany();
-    setSession({ ...base, data: c.data });
+  const loadCompany = async (user) => {
+    setAccount({ name: user.user_metadata?.name || user.email, email: user.email });
+    try {
+      setCompany(await getCompany());
+    } catch (e) {
+      if (e.status === 403) setCompany({ missing: true });
+      else setCompany({ error: e.message });
+    }
   };
 
-  const signOutAll = () => { setToken(""); setSession(null); setScreen("landing"); };
+  useEffect(() => {
+    let alive = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!alive) return;
+      if (data.session?.user) loadCompany(data.session.user);
+      setChecking(false);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") { setRecovering(true); return; }
+      if (event === "SIGNED_OUT") { setAccount(null); setCompany(null); return; }
+      if (session?.user && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")) loadCompany(session.user);
+    });
+    return () => { alive = false; sub.subscription.unsubscribe(); };
+  }, []);
+
+  const refresh = async () => {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.user) await loadCompany(data.session.user);
+  };
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    setAccount(null); setCompany(null); setRecovering(false); setScreen("landing"); setNotice("");
+  };
+
+  const createCompanyFor = async (c) => {
+    await createCompany({ companyName: c.name, businessId: c.businessId, state: c.state, gstin: c.gstin, address: c.address, custom: c.custom || null });
+    await refresh();
+  };
 
   if (checking) return <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">Loading…</div>;
 
-  if (session?.mustChange) {
+  if (recovering && account) {
     return (
-      <ChangePasswordScreen
-        companyName={session.companyName}
-        onDone={async () => {
-          const c = await getCompany();
-          setSession({ ...session, mustChange: false, data: c.data });
-        }}
-        onLogout={signOutAll}
-      />
+      <ChangePasswordScreen companyName={account.name} onLogout={signOut}
+        onDone={async () => { setRecovering(false); await refresh(); }} />
     );
   }
-  if (session?.data) {
-    return (
-      <Workspace
-        key={session.companyName}
-        account={{ id: "me", name: session.name, email: session.companyName }}
-        initialData={session.data}
-        onLogout={signOutAll}
-      />
-    );
+  if (!account) {
+    if (notice) return <SimpleCard><h1 className="text-lg font-semibold text-slate-900">Check your email</h1><p className="mt-2 text-sm text-slate-600">{notice}</p><button onClick={() => { setNotice(""); setScreen("signin"); }} className={`${primaryBtn} mt-6`}>Go to sign in</button></SimpleCard>;
+    if (screen === "landing") return <Landing onAuth={setScreen} />;
+    return <AuthScreen mode={screen} onBack={() => setScreen("landing")} onNotice={setNotice} />;
   }
-  if (screen === "signin") return <AuthScreen onBack={() => setScreen("landing")} onDone={onSignedIn} />;
-  return <Landing onAuth={() => setScreen("signin")} />;
+  if (!company) return <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">Loading…</div>;
+  if (company.error) {
+    return <SimpleCard><h1 className="text-lg font-semibold text-slate-900">Could not load your company</h1><p className="mt-2 text-sm text-slate-600">{company.error}</p><div className="mt-6 flex justify-center gap-3"><button onClick={refresh} className={primaryBtn}>Try again</button><button onClick={signOut} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-700">Sign out</button></div></SimpleCard>;
+  }
+  if (company.missing) return <CompanySetup account={account} onSave={createCompanyFor} onSignOut={signOut} />;
+  if (company.status !== "approved") return <PendingScreen name={company.name} status={company.status} onSignOut={signOut} onRefresh={refresh} />;
+  if (company.mustChange) {
+    return <ChangePasswordScreen companyName={company.name} onLogout={signOut} onDone={refresh} />;
+  }
+  return (
+    <Workspace key={account.email} account={account} initialData={company.data} onLogout={signOut} />
+  );
 }

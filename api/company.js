@@ -1,22 +1,35 @@
-import { sql, requireAuth, send, fail } from "./_lib/auth.js";
+import { requireOwner, db, send, fail } from "./_lib/auth.js";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 
+// GET: the owner's company, its approval status, and its data (only once approved).
+// PUT: save the company's data (approved companies only).
 export default async function handler(req, res) {
   try {
-    const auth = requireAuth(req, "owner");
-    const db = sql();
+    const { user, profile } = await requireOwner(req);
+    const { data: company, error } = await db().from("companies").select("id, name, status, data").eq("id", profile.company_id).maybeSingle();
+    if (error || !company) throw Object.assign(new Error("Company not found."), { status: 404 });
+
     if (req.method === "GET") {
-      const rows = await db`select name, data from companies where id = ${auth.company} limit 1`;
-      if (!rows[0]) throw Object.assign(new Error("Company not found."), { status: 404 });
-      return send(res, 200, { name: rows[0].name, data: rows[0].data });
+      const approved = company.status === "approved";
+      return send(res, 200, {
+        status: company.status,
+        name: company.name,
+        mustChange: profile.must_change,
+        data: approved ? company.data : null,
+      });
     }
     if (req.method === "PUT") {
+      if (company.status !== "approved") throw Object.assign(new Error("This company is not approved."), { status: 403 });
       const { data } = req.body || {};
       if (!data || typeof data !== "object" || !data.company) throw Object.assign(new Error("Invalid company data."), { status: 400 });
-      const text = JSON.stringify(data);
-      if (text.length > MAX_BYTES) throw Object.assign(new Error("Company data is too large to save."), { status: 413 });
-      await db`update companies set data = ${text}::jsonb, name = ${data.company.name || ""} where id = ${auth.company}`;
+      if (JSON.stringify(data).length > MAX_BYTES) throw Object.assign(new Error("Company data is too large to save."), { status: 413 });
+      const { error: upErr } = await db().from("companies").update({
+        name: data.company.name || company.name,
+        data,
+        invoice_count: Array.isArray(data.invoices) ? data.invoices.length : 0,
+      }).eq("id", company.id);
+      if (upErr) throw upErr;
       return send(res, 200, { ok: true });
     }
     return send(res, 405, { error: "Method not allowed" });

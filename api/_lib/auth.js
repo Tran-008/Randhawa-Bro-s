@@ -1,80 +1,57 @@
-import crypto from "node:crypto";
-import { neon } from "@neondatabase/serverless";
+import { createClient } from "@supabase/supabase-js";
 
-export const sql = () => {
-  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set in Vercel environment variables.");
-  return neon(process.env.DATABASE_URL);
+// Server-side Supabase client using the service role key. It bypasses row security, so it is only used here.
+let service = null;
+export const db = () => {
+  if (!service) {
+    const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set in Vercel.");
+    service = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  }
+  return service;
 };
 
-// Password hashes are stored as "salt:hash" using scrypt. Plain passwords are never stored.
-export function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
-  return `${salt}:${hash}`;
+const httpError = (status, message) => Object.assign(new Error(message), { status });
+
+function bearer(req) {
+  const h = req.headers.authorization || "";
+  return h.startsWith("Bearer ") ? h.slice(7) : "";
 }
 
-export function verifyPassword(password, stored) {
-  if (!stored || !stored.includes(":")) return false;
-  const [salt, hash] = stored.split(":");
-  const candidate = crypto.scryptSync(String(password), salt, 64);
-  const expected = Buffer.from(hash, "hex");
-  return expected.length === candidate.length && crypto.timingSafeEqual(expected, candidate);
+// Confirms the caller is signed in to Supabase Auth and returns their user record.
+export async function currentUser(req) {
+  const token = bearer(req);
+  if (!token) throw httpError(401, "Please sign in.");
+  const { data, error } = await db().auth.getUser(token);
+  if (error || !data?.user) throw httpError(401, "Your session has expired. Please sign in again.");
+  return data.user;
 }
 
-// Session tokens: base64url(payload).HMAC-SHA256 signature, valid for 12 hours.
-const secret = () => {
-  if (!process.env.AUTH_SECRET) throw new Error("AUTH_SECRET is not set in Vercel environment variables.");
-  return process.env.AUTH_SECRET;
-};
-const b64 = (s) => Buffer.from(s).toString("base64url");
-
-export function signToken(payload) {
-  const body = b64(JSON.stringify({ ...payload, exp: Date.now() + 12 * 60 * 60 * 1000 }));
-  const sig = crypto.createHmac("sha256", secret()).update(body).digest("base64url");
-  return `${body}.${sig}`;
+// Owners: a signed-in user linked to a company through the profiles table.
+export async function requireOwner(req) {
+  const user = await currentUser(req);
+  const { data: profile } = await db().from("profiles").select("id, company_id, must_change").eq("id", user.id).maybeSingle();
+  if (!profile) throw httpError(403, "No company is linked to this account.");
+  return { user, profile };
 }
 
-export function readToken(token) {
-  if (!token || !token.includes(".")) return null;
-  const [body, sig] = token.split(".");
-  const expected = crypto.createHmac("sha256", secret()).update(body).digest("base64url");
-  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
-  const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
-  if (!payload.exp || payload.exp < Date.now()) return null;
-  return payload;
+// Super admin: a signed-in user listed in the admins table. Owners never appear there.
+export async function requireAdmin(req) {
+  const user = await currentUser(req);
+  const { data } = await db().from("admins").select("user_id").eq("user_id", user.id).maybeSingle();
+  if (!data) throw httpError(403, "Not an administrator.");
+  return user;
 }
 
-export function requireAuth(req, role) {
-  const header = req.headers.authorization || "";
-  const payload = readToken(header.startsWith("Bearer ") ? header.slice(7) : "");
-  if (!payload) {
-    const err = new Error("Please sign in again.");
-    err.status = 401;
-    throw err;
-  }
-  if (role && payload.role !== role) {
-    const err = new Error("Not allowed.");
-    err.status = 403;
-    throw err;
-  }
-  return payload;
-}
-
-// Temporary passwords avoid look-alike characters so they can be read out or typed.
 export function tempPassword() {
   const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
-  const bytes = crypto.randomBytes(12);
-  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => alphabet[b % alphabet.length]).join("");
 }
 
-export async function audit(db, actor, companyId, action, detail = "") {
-  await db`insert into audit_log (actor, company_id, action, detail) values (${actor}, ${companyId}, ${action}, ${detail})`;
+export async function audit(actor, companyId, action, detail = "") {
+  await db().from("audit_log").insert({ actor, company_id: companyId, action, detail });
 }
 
-export function send(res, status, body) {
-  res.status(status).setHeader("Content-Type", "application/json").send(JSON.stringify(body));
-}
-
-export function fail(res, err) {
-  send(res, err.status || 500, { error: err.message || "Something went wrong." });
-}
+export const send = (res, status, body) => res.status(status).setHeader("Content-Type", "application/json").send(JSON.stringify(body));
+export const fail = (res, err) => send(res, err.status || 500, { error: err.message || "Something went wrong." });

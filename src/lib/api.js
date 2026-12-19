@@ -1,20 +1,15 @@
-// Client for the server API. The session token lives in this browser only; the server verifies it on every call.
-const TOKEN_KEY = "rbim.session";
-
-export const getToken = () => {
-  try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
-};
-export const setToken = (t) => {
-  try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch { /* storage blocked */ }
-};
+// Calls the server API with the signed-in user's Supabase session token. The server checks it on every call.
+import { supabase } from "./supa.js";
 
 async function call(path, { method = "GET", body, query } = {}) {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token || "";
   const qs = query ? `?${new URLSearchParams(query)}` : "";
   let res;
   try {
     res = await fetch(`/api/${path}${qs}`, {
       method,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -22,19 +17,20 @@ async function call(path, { method = "GET", body, query } = {}) {
   }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401) setToken("");
-    throw new Error(json.error || `Request failed (${res.status}).`);
+    const err = new Error(json.error || `Request failed (${res.status}).`);
+    err.status = res.status;
+    throw err;
   }
   return json;
 }
 
-export const login = (loginId, password) => call("login", { method: "POST", body: { loginId, password } });
-export const changePassword = (newPassword) => call("change-password", { method: "POST", body: { newPassword } });
 export const getCompany = () => call("company");
 export const saveCompany = (data) => call("company", { method: "PUT", body: { data } });
+export const createCompany = (payload) => call("company-create", { method: "POST", body: payload });
+export const clearMustChange = () => call("company-password", { method: "POST" });
 
-export const adminListCompanies = () => call("admin/companies");
-export const adminCreateCompany = (payload) => call("admin/companies", { method: "POST", body: payload });
-export const adminResetPassword = (companyId) => call("admin/reset-password", { method: "POST", body: { companyId } });
+export const adminCompanies = () => call("admin/companies");
+export const adminDecide = (companyId, decision) => call("admin/decide", { method: "POST", body: { companyId, decision } });
 export const adminCompany = (id) => call("admin/company", { query: { id } });
+export const adminResetPassword = (companyId) => call("admin/reset-password", { method: "POST", body: { companyId } });
 export const adminAudit = () => call("admin/audit");
