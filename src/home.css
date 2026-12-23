@@ -66,11 +66,35 @@
 .sk h3{margin-top:12px}.sk-demo{padding:30px 5%}.sk-demo h2{margin-bottom:18px}
 .sk-sale>div,.sk-sale button{font-size:13px;gap:6px;flex-wrap:wrap}
 }
+.sk-track{position:relative;pointer-events:none;width:100vw;margin-inline:calc(50% - 50vw);height:14em;font-size:clamp(11px,1.25vw,18px);overflow:clip;background:linear-gradient(transparent,#eaf5df 85%,transparent)}
+.sk-track+#features{padding-top:4%}
+.sk-belt{position:absolute;inset:auto 0 2em;height:1.4em;border-block:3px solid #103e31;background:radial-gradient(circle,#45825d 24%,#d3e9ce 26% 46%,#103e31 48% 56%,transparent 58%) 50% 50%/1.7em 1.2em repeat-x}
+.sk-runner{position:absolute;bottom:3.4em;left:50%;width:7.5em;height:6em}
+.sk-pack,.sk-slip{position:absolute;bottom:0;border-radius:.4em;box-shadow:0 .4em .6em #173f3326}
+.sk-pack{right:calc(100% + 7vw);width:100%;height:100%;background:linear-gradient(100deg,#ffe0aa,#e9ad64 83%,#be7b39 84%);display:grid;place-items:center;letter-spacing:-.05em}
+.sk-pack span{position:absolute;top:0;left:30%;height:29%;width:24%;background:var(--lime)}
+.sk-pack i{position:absolute;bottom:9%;left:10%;width:32%;height:19%;border:2px solid white;border-radius:0;background:repeating-linear-gradient(90deg,#103e31 0 2px,white 2px 4px,#103e31 4px 5px,white 5px 6px)}
+.sk-slip{left:7vw;background:white;display:grid;place-items:center;width:5em;height:7em;rotate:6deg}
+.sk-slip span{font-size:.8em;background:#d7fac1;border-radius:2em;padding:.2em .6em}
+.sk-gate{position:absolute;left:50%;bottom:3.4em;transform:translateX(-50%);height:10em;width:3.1em;display:flex;justify-content:center;padding-top:.4em;color:#bcfa73;background:linear-gradient(#103e31 24%,#8be55666 24%,#8be55608);border-radius:.6em .6em 0 0}
+.sk-gate:after{content:"";position:absolute;top:24%;bottom:0;width:3px;background:#8ce645;box-shadow:0 0 12px #5bb616}
+.sk-ticket{position:absolute;top:1em;left:max(55%, 50% + 2em);display:flex;gap:.45em;align-items:center;border-radius:3em;color:white;background:#103e31;padding:.48em 1em;font-weight:600;font-size:.85em}
 @media(prefers-reduced-motion:no-preference){
 @supports (animation-timeline:view()){
+.sk-track{view-timeline:--checkout}
+.sk-runner,.sk-pack,.sk-slip,.sk-ticket{animation:sk-travel linear both;animation-timeline:--checkout;animation-range:cover 10% cover 88%}
+.sk-pack{right:0;animation-name:sk-unpack}
+.sk-slip{left:1.25em;animation-name:sk-print}
+.sk-ticket{animation-name:sk-notify}
+@keyframes sk-travel{from{transform:translateX(calc(-50vw - 100%))}to{transform:translateX(50vw)}}
+@keyframes sk-unpack{0%,46%{opacity:1;transform:scale(1)}54%,100%{opacity:0;transform:scale(.65) rotate(-14deg)}}
+@keyframes sk-print{0%,46%{opacity:0;transform:translateY(25%) scale(.6)}54%,100%{opacity:1;transform:none}}
+@keyframes sk-notify{0%,48%{opacity:0;transform:translateY(1em)}57%{opacity:1;transform:none}92%,100%{opacity:0;transform:translate(25vw,-1em)}}
 .sk-art{view-timeline:--hero}
 .sk-art>:is(.sk-float,.parcel){animation:sk-shift linear both;animation-timeline:--hero;animation-range:exit 0% exit 100%}
-.sk-stock{--move:-50% 100%}.sk-bill{--move:55% 70%}.sk-alert{--move:38% -90%}.parcel{--move:0 16%}
+.sk-stock{--move:-20vw 100%}.sk-bill{--move:24vw 70%}.sk-alert{--move:32vw -90%}.parcel{--move:0 16%}
+.sk-orbit{animation:sk-spin linear both;animation-timeline:--hero;animation-range:exit 0% exit 100%}
+@keyframes sk-spin{to{transform:rotate(65deg) scale(.75)}}
 .sk article,.sk-sale{animation:sk-rise linear both;animation-timeline:view();animation-range:entry 0% entry 75%}
 @keyframes sk-shift{to{translate:var(--move);rotate:12deg}}
 @keyframes sk-rise{from{translate:0 40px;opacity:.35}}

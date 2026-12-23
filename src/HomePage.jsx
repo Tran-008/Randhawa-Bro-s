@@ -28,6 +28,18 @@ function Parcel(){
   </svg>
 }
 
+function CheckoutMotion(){
+  return <div className="sk-track" aria-hidden="true">
+    <div className="sk-belt"/>
+    <div className="sk-runner">
+      <div className="sk-pack"><span/><b>Stockly</b><i/></div>
+      <div className="sk-slip"><Receipt size={16}/><b>₹350</b><span>✓ Paid</span></div>
+    </div>
+    <div className="sk-gate"><ScanBarcode size={26}/></div>
+    <div className="sk-ticket"><Check size={16}/> Stock updated</div>
+  </div>
+}
+
 const tools = [
   [ScanBarcode,"Inventory","Scan a barcode, speak a stock update or import a supplier’s CSV. Check low stock and expiry alerts before you reorder."],
   [Printer,"GST billing","Calculate GST from inclusive prices and print A4 invoices or 3-inch receipts. Issue a bill of supply if you’re unregistered."],
@@ -69,6 +81,7 @@ export function HomePage({onLaunch,onSignIn}){
         </div>
       </section>
       <div id="businesses"><small>Made for</small>{["Kirana stores","Cafés","Pharmacies","Garages","Bookshops","Garments"].map(x=><b key={x}>{x}</b>)}</div>
+      <CheckoutMotion/>
       <section id="features"><small>Stockly tools</small><h2>From shelf to checkout.</h2>
         <div>{tools.map(([Icon,title,description])=><article key={title}><i><Icon size={27}/></i><h3>{title}</h3><p>{description}</p></article>)}</div>
       </section>

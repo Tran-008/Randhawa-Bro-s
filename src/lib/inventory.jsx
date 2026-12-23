@@ -905,37 +905,87 @@ export function Hero({ meta, items, invoiceCount }) {
    PAGE: SELL & BILL
    ═════════════════════════════════════════════════════════════ */
 
+const saleText = value => String(value ?? "").normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
+
+function buildCatalog(isRest, items, recipes) {
+  const stock = isRest ? new Map(items.map(i => [i.id, i.stock])) : null;
+  const groups = new Map();
+  const all = (isRest ? recipes : items).map(item => {
+    const { id, name, price } = item;
+    const label = item.category?.trim() || (isRest ? "Dish" : "Uncategorised");
+    const key = saleText(label);
+    if (!groups.has(key)) groups.set(key, { label, entries: [] });
+    const group = groups.get(key);
+    const service = item.kind === "service";
+    const entry = {
+      id, name, price, tag: group.label,
+      code: saleText(item.sku),
+      text: saleText(name) + "\n" + key,
+      sub: isRest ? item.ingredients.length + " ingredients" : service ? "Service" : item.sku,
+      available: isRest
+        ? item.ingredients.every(ing => stock.get(ing.itemId) >= ing.qty)
+        : service || item.stock > 0,
+    };
+    group.entries.push(entry);
+    return entry;
+  });
+  const categories = [...groups.keys()].sort((a,b) => a.localeCompare(b, "en-IN"));
+  return { all, groups, categories };
+}
+
+function searchCatalog(catalog, category, query) {
+  const entries = catalog.groups.get(category)?.entries ?? catalog.all;
+  const needle = saleText(query);
+  if (!needle) return entries;
+  const exact = [], matches = [];
+  for (const entry of entries) {
+    if (entry.code === needle) exact.push(entry);
+    else if (entry.code.includes(needle) || entry.text.includes(needle)) matches.push(entry);
+  }
+  return exact.length ? exact.concat(matches) : matches;
+}
+
+const SaleGrid = React.memo(function SaleGrid({ menu, add, acc }) {
+  const grid = useRef(null);
+  useEffect(() => { grid.current.scrollTop = 0; }, [menu]);
+  return (
+    <div ref={grid} className="grid max-h-[480px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
+      {menu.map((m) => (
+        <button
+          key={m.id}
+          style={{ contentVisibility: "auto", containIntrinsicSize: "auto 96px" }}
+          disabled={!m.available}
+          onClick={() => add(m)}
+          className={`rounded-xl border p-3 text-left transition ${m.available ? "border-slate-200 bg-white hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-md" : "cursor-not-allowed border-dashed border-slate-300 bg-slate-50 opacity-60"}`}
+        >
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{m.tag}</span>
+          <p className="mt-1 line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{m.name}</p>
+          <div className="mt-2 flex items-end justify-between gap-2">
+            <span className="truncate text-[11px] text-slate-500">{m.available ? m.sub : "Out of stock"}</span>
+            <span className={`shrink-0 text-sm font-bold ${acc.text}`}>{money(m.price)}</span>
+          </div>
+        </button>
+      ))}
+      {menu.length === 0 && <p className="col-span-full py-10 text-center text-sm text-slate-400">No matching items.</p>}
+    </div>
+  );
+});
+
 export function SellPage({ meta, items, recipes, cart, setCart, onCheckout }) {
   const [q, setQ] = useState("");
   const isRest = meta.id === "restaurant";
   const acc = ACCENT[meta.accent] || ACCENT.slate;
 
-  const menu = useMemo(() => {
-    const base = isRest
-      ? recipes.map((d) => {
-          const available = d.ingredients.every((ing) => {
-            const it = items.find((i) => i.id === ing.itemId);
-            return it && it.stock >= ing.qty;
-          });
-          return { id: d.id, name: d.name, price: d.price, tag: "Dish", sub: `${d.ingredients.length} ingredients`, available };
-        })
-      : items.map((i) => ({
-          id: i.id,
-          name: i.name,
-          price: i.price,
-          tag: i.category,
-          sub: i.kind === "service" ? "Service" : i.sku,
-          available: i.kind === "service" || i.stock > 0,
-        }));
-    const needle = norm(q);
-    return needle ? base.filter((m) => norm(m.name).includes(needle)) : base;
-  }, [isRest, recipes, items, q]);
+  const [category, setCategory] = useState("");
+  const catalog = useMemo(() => buildCatalog(isRest, items, recipes), [isRest, items, recipes]);
+  const selected = catalog.groups.has(category) ? category : "";
+  const menu = useMemo(() => searchCatalog(catalog, selected, q), [catalog, selected, q]);
 
-  const add = (m) =>
+  const add = useCallback((m) =>
     setCart((prev) => {
       const ex = prev.find((l) => l.id === m.id);
       return ex ? prev.map((l) => (l.id === m.id ? { ...l, qty: l.qty + 1 } : l)) : [...prev, { id: m.id, name: m.name, price: m.price, qty: 1 }];
-    });
+    }), [setCart]);
   const bump = (id, d) => setCart((prev) => prev.map((l) => (l.id === id ? { ...l, qty: l.qty + d } : l)).filter((l) => l.qty > 0));
 
   const total = cart.reduce((s, l) => s + l.price * l.qty, 0);
@@ -955,26 +1005,17 @@ export function SellPage({ meta, items, recipes, cart, setCart, onCheckout }) {
         className="lg:col-span-3"
         title={isRest ? "Menu" : "Products"}
         subtitle={isRest ? "Each dish auto-deducts its raw ingredients from stock" : "Tap to add. Completing the sale reduces stock."}
-        right={<SearchBox value={q} onChange={setQ} placeholder={isRest ? "Search dishes…" : "Search…"} />}
+        right={<SearchBox value={q} onChange={setQ} placeholder={isRest ? "Dish or category" : "Name, category, SKU or barcode"} />}
       >
-        <div className="grid max-h-[480px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
-          {menu.map((m) => (
-            <button
-              key={m.id}
-              disabled={!m.available}
-              onClick={() => add(m)}
-              className={`rounded-xl border p-3 text-left transition ${m.available ? "border-slate-200 bg-white hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-md" : "cursor-not-allowed border-dashed border-slate-300 bg-slate-50 opacity-60"}`}
-            >
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{m.tag}</span>
-              <p className="mt-1 line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{m.name}</p>
-              <div className="mt-2 flex items-end justify-between gap-2">
-                <span className="truncate text-[11px] text-slate-500">{m.available ? m.sub : "Out of stock"}</span>
-                <span className={`shrink-0 text-sm font-bold ${acc.text}`}>{money(m.price)}</span>
-              </div>
-            </button>
-          ))}
-          {menu.length === 0 && <p className="col-span-full py-10 text-center text-sm text-slate-400">Nothing matches "{q}".</p>}
+        <div className="mb-3 flex items-center gap-3">
+          <select aria-label="Filter by category" className={INPUT + " min-w-0 flex-1"} value={selected} onChange={e => setCategory(e.target.value)}>
+            <option value="">All categories ({catalog.all.length})</option>
+            {catalog.categories.map(key => <option key={key} value={key}>{catalog.groups.get(key).label} ({catalog.groups.get(key).entries.length})</option>)}
+          </select>
+          <span className="text-xs text-slate-500" aria-live="polite">{menu.length} results</span>
+          {(q || selected) && <button className="text-xs font-semibold text-indigo-700" onClick={() => { setQ(""); setCategory(""); }}>Clear filters</button>}
         </div>
+        <SaleGrid menu={menu} add={add} acc={acc} />
       </Card>
 
       <Card className="lg:col-span-2" title="Current order" subtitle={`${count} item${count === 1 ? "" : "s"}`}>
@@ -1979,7 +2020,9 @@ export function BookForm({ items, onSubmit }) {
   );
 }
 
-export function RecipeForm({ items, onSubmit }) {
+export function RecipeForm({ items, recipes = [], onSubmit }) {
+  const [category, setCategory] = useState("");
+  const categories = useMemo(() => [...new Set(recipes.map(r => r.category).filter(Boolean))], [recipes]);
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [rows, setRows] = useState([{ itemId: "", qty: "" }]);
@@ -1994,9 +2037,10 @@ export function RecipeForm({ items, onSubmit }) {
     const ingredients = rows.filter((r) => r.itemId && Number(r.qty) > 0).map((r) => ({ itemId: r.itemId, qty: Number(r.qty) }));
     if (!name.trim()) return setError("Enter the dish name.");
     if (ingredients.length === 0) return setError("Add at least one ingredient with a quantity above 0.");
-    const ok = onSubmit({ id: uid(), name: name.trim(), price: Number(price) || 0, ingredients });
+    const ok = onSubmit({ id: uid(), name: name.trim(), price: Number(price) || 0, category: category.trim(), ingredients });
     if (!ok) return setError("Could not save the dish. Please try again.");
     setSuccess(`"${name.trim()}" added to the menu.`);
+    setCategory("");
     setName("");
     setPrice("");
     setRows([{ itemId: "", qty: "" }]);
@@ -2015,6 +2059,10 @@ export function RecipeForm({ items, onSubmit }) {
         </Field>
       </div>
 
+      <Field label="Dish category (optional)">
+        <input className={INPUT} list="dish-categories" value={category} onChange={e => setCategory(e.target.value)} placeholder="e.g. Drinks, snacks or mains" />
+        <datalist id="dish-categories">{categories.map(c => <option key={c} value={c} />)}</datalist>
+      </Field>
       <div className="space-y-2">
         <p className={LABEL}>Ingredients (deducted from raw stock on every order)</p>
         {rows.map((row, idx) => {
@@ -2103,7 +2151,7 @@ export function AddNewPage({ meta, items, recipes, onAddItem, onAddRecipe, onDel
       >
         {type === "product" && <ProductForm key={meta.id} meta={meta} items={items} onSubmit={onAddItem} onAddCategory={onAddCategory} />}
         {type === "book" && <BookForm items={items} onSubmit={onAddItem} />}
-        {type === "recipe" && <RecipeForm items={items} onSubmit={onAddRecipe} />}
+        {type === "recipe" && <RecipeForm items={items} recipes={recipes} onSubmit={onAddRecipe} />}
       </Card>
 
       <Card title="Good to know" subtitle="How this stays accurate">
