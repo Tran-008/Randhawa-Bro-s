@@ -113,39 +113,35 @@ ${t.rows.map((r) => `<div class="item"><div class="row"><span>${r.qty} x ${esc(r
     const rs = t.rows.filter((r) => r.rate === rate);
     const taxable = rs.reduce((s, r) => s + r.taxable, 0);
     const tax = rs.reduce((s, r) => s + r.tax, 0);
-    const taxableR = Math.round(taxable * 100) / 100;
-    const taxR = Math.round(tax * 100) / 100;
+    const taxableR = rateKeys.length === 1 ? t.taxable : Math.round(taxable * 100) / 100;
+    const taxR = rateKeys.length === 1 ? (igst ? t.igst : t.cgst + t.sgst) : Math.round(tax * 100) / 100;
     if (igst) return `<tr><td>${rate}%</td><td class="r">${fmt2(taxableR)}</td><td class="r">${fmt2(taxR)}</td><td class="r">${fmt2(taxR)}</td></tr>`;
-    const cg = Math.round((taxR / 2) * 100) / 100;
+    const cg = rateKeys.length === 1 ? t.cgst : Math.round((taxR / 2) * 100) / 100;
     const sg = Math.round((taxR - cg) * 100) / 100;
     return `<tr><td>${rate}%</td><td class="r">${fmt2(taxableR)}</td><td class="r">${fmt2(cg)}</td><td class="r">${fmt2(sg)}</td><td class="r">${fmt2(taxR)}</td></tr>`;
   }).join("");
   const rateHead = igst
     ? `<tr><th>Tax Rate</th><th>Taxable Amt.</th><th>IGST Amt.</th><th>Total Tax</th></tr>`
     : `<tr><th>Tax Rate</th><th>Taxable Amt.</th><th>CGST Amt.</th><th>SGST Amt.</th><th>Total Tax</th></tr>`;
-  const taxSummary = inv.registered ? `<table class="g small" style="width:auto;min-width:60%">${rateHead}${rateRows}</table>` : "";
-
-  const itemRows = t.rows.map((r, i) => `<tr class="item">
-<td class="c">${i + 1}.</td><td>${esc(r.name)}</td><td class="c">${esc(r.hsn || "")}</td>
-<td class="r">${Number(r.qty).toFixed(2)}</td><td class="c">${esc(r.unit || "")}</td>
-<td class="r">${fmt2(r.qty ? r.taxable / r.qty : 0)}</td><td class="r">${fmt2(r.taxable)}</td></tr>`).join("");
-  const bodyH = Math.max(40, 330 - t.rows.length * 22);
-
-  // Taxable, CGST and SGST sit in ONE block: no lines between them, only top and bottom rules.
-  const rate0 = t.rows[0]?.rate || 0;
-  const labels = inv.registered
-    ? [`Taxable Amount`].concat(
-        igst
-          ? [`Add : IGST @ ${rate0.toFixed(2)} %`]
-          : [`Add : CGST @ ${(rate0 / 2).toFixed(2)} %`, `Add : SGST @ ${(rate0 / 2).toFixed(2)} %`])
-    : [];
-  const amounts = inv.registered
-    ? [fmt2(t.taxable)].concat(igst ? [fmt2(t.igst)] : [fmt2(t.cgst), fmt2(t.sgst)])
-    : [];
-  const sumRows = inv.registered
-    ? `<tr class="sumblock"><td colspan="6" class="r" style="border-top:1px solid #000;border-bottom:1px solid #000;padding:0 8px">${labels.map((l) => `<div style="line-height:1.55">${esc(l)}</div>`).join("")}</td><td class="r" style="border-top:1px solid #000;border-bottom:1px solid #000">${amounts.map((x) => `<div style="line-height:1.55">${x}</div>`).join("")}</td></tr>`
-    : "";
-
+  const taxSummary = inv.registered ? `<table class="rates">${rateHead}${rateRows}</table>` : "";
+  const items = t.rows.map((r,i) => `<tr>
+    <td class="r">${i+1}.</td><td>${esc(r.name)}</td><td>${esc(r.hsn || "")}</td>
+    <td class="r">${Number(r.qty).toFixed(2)}</td><td>${esc(r.unit || "")}</td>
+    <td class="r">${fmt2(r.qty ? r.taxable / r.qty : 0)}</td><td class="r">${fmt2(r.taxable)}</td>
+  </tr>`).join("");
+  const levy = (label, divisor) => `<div class="levy">Add &nbsp;: &nbsp;${label}<span>${rateKeys.length === 1 ? "@ &nbsp;&nbsp;&nbsp; " + (rateKeys[0]/divisor).toFixed(2) + " %" : ""}</span></div>`;
+  const taxes = inv.registered ? `<div class="taxes">
+    <div><br>${igst ? levy("IGST",1) : levy("CGST",2)+levy("SGST",2)}</div>
+    <div class="r"><b>${fmt2(t.taxable)}</b><br>${igst ? fmt2(t.igst) : fmt2(t.cgst)+"<br>"+fmt2(t.sgst)}</div>
+  </div>` : "";
+  const party = (label, person) => `<div class="party"><b>${label} &nbsp;:</b>
+    <div>${esc((person.name || "Walk-in customer").toUpperCase())}</div>
+    <div>${esc((person.address || stateName(person.state) || "").toUpperCase())}</div>
+    <div class="kv"><span>GSTIN / UIN</span><span>: &nbsp; ${esc(person.gstin || "")}</span></div></div>`;
+  const stamp = new Date(inv.createdAt);
+  const date = inv.createdAt && !Number.isNaN(stamp.getTime())
+    ? stamp.toLocaleDateString("en-GB", {timeZone:"Asia/Kolkata"}).replaceAll("/", "-") : inv.date;
+  const seller = esc(c.name.toUpperCase());
   const terms = (c.terms && c.terms.trim())
     ? c.terms.split("\n").map((s) => s.trim()).filter(Boolean)
     : [
@@ -155,91 +151,84 @@ ${t.rows.map((r) => `<div class="item"><div class="row"><span>${r.qty} x ${esc(r
         `Subject to ${stateName(c.state) || "local"} jurisdiction only.`,
       ];
 
-  const css = `@page { size: A4; margin: 10mm; }
+  const css = `@page{size:A4 portrait;margin:8.2mm 9mm}
 *{box-sizing:border-box}
-body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;font-size:12px;line-height:1.3}
-table.g{width:100%;border-collapse:collapse;table-layout:fixed}
-table.g td,table.g th{border:1px solid #000;padding:3px 5px;vertical-align:top;text-align:left}
-table.g th{font-weight:bold;font-size:12px;vertical-align:middle}
-.c{text-align:center} .r{text-align:right}
-.small td,.small th{font-size:11px;padding:2px 5px}
-.hd{text-align:center;padding:4px 0 6px;position:relative}
-.hd .gst{position:absolute;left:6px;top:4px;font-weight:bold;font-size:13px}
-.hd .copy{position:absolute;right:6px;top:4px;font-style:italic;font-size:12px}
-.lbl{font-weight:bold}
-.kv{display:flex;justify-content:space-between;padding:1px 0}
-.kv span:first-child{width:130px}
-.kv span:nth-child(2){width:12px;text-align:center}
-table.g td.hd{text-align:center}
-table.g tr.item td{border-top:none !important;border-bottom:none !important}
-.grand td{font-weight:bold;font-size:13px}
-.words{font-weight:bold;font-size:13px}
-.foot td{font-size:11px}
-.foot ol{margin:4px 0 0 16px;padding:0}
-.sign{height:82px}`;
-
-  const body = `
-<table class="g">
-  <colgroup><col style="width:6%"><col style="width:34%"><col style="width:12%"><col style="width:10%"><col style="width:8%"><col style="width:14%"><col style="width:16%"></colgroup>
-
-  <tr><td colspan="7" class="hd">
-    ${c.gstin ? `<div class="gst">GSTIN :&nbsp; ${esc(c.gstin)}</div>` : ""}
-    ${inv.registered ? `<div class="copy">Original Copy</div>` : ""}
-    <div style="font-size:14px;font-weight:bold;margin-top:14px">${inv.registered ? "TAX INVOICE" : "BILL OF SUPPLY"}</div>
-    <div style="font-size:26px;font-weight:bold;margin-top:2px">${esc(c.name.toUpperCase())}</div>
-    <div style="font-size:13px">${addr.replace(/<br>/g, ", ")}</div>
-  </td></tr>
-
-  <tr>
-    <td colspan="4" style="padding:5px 6px">
-      <div class="kv"><span>Invoice No.</span><span>:</span><span>${esc(inv.number)}</span></div>
-      <div class="kv"><span>Dated</span><span>:</span><span>${esc(inv.date)}</span></div>
-    </td>
-    <td colspan="3" style="padding:5px 6px">
-      <div class="kv"><span>Place of Supply</span><span>:</span><span>${placeOfSupply}</span></div>
-      <div class="kv"><span>Reverse Charge</span><span>:</span><span>N</span></div>
-    </td>
-  </tr>
-
-  <tr>
-    <td colspan="4" style="height:86px;padding:5px 6px">
-      <div class="lbl">Billed to &nbsp;&nbsp;:</div>
-      <div>${esc((cu.name || "Walk-in customer").toUpperCase())}</div>
-      <div>${esc(stateName(cu.state).toUpperCase())}</div>
-      <div style="margin-top:20px">GSTIN / UIN &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;:&nbsp; ${esc(cu.gstin || "")}</div>
-    </td>
-    <td colspan="3" style="padding:5px 6px">
-      <div class="lbl">Shipped to &nbsp;&nbsp;:</div>
-      <div>SAME AS BILLED TO</div>
-      <div style="margin-top:20px">GSTIN / UIN &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;:&nbsp; ${esc(cu.gstin || "")}</div>
-    </td>
-  </tr>
-
-  <tr>
-    <th class="c">S.N.</th><th>Description of Goods</th><th class="c">HSN/SAC<br>Code</th>
-    <th class="r">Qty.</th><th class="c">Unit</th><th class="r">Price</th><th class="r">Amount(₹)</th>
-  </tr>
-  ${itemRows}
-  <tr class="item"><td style="height:${bodyH}px"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-  ${sumRows}
-  <tr class="grand"><td colspan="6" class="r">Grand Total ₹</td><td class="r">${fmt2(inv.total)}</td></tr>
-  <tr><td colspan="7" style="padding:0">${taxSummary}</td></tr>
-  <tr><td colspan="7" class="words">${esc(amountInWords(inv.total))}</td></tr>
-  <tr><td colspan="7"><span class="lbl" style="font-size:13px">Bank Details :</span> ${c.bank ? esc(c.bank) : "—"}</td></tr>
-
-  <tr class="foot">
-    <td colspan="4">
-      <div class="lbl" style="text-decoration:underline">Terms &amp; Conditions</div>
-      <div>E.&amp; O.E.</div>
-      <ol>${terms.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
-    </td>
-    <td colspan="3" style="padding:0">
-      <div style="padding:5px 6px;border-bottom:1px solid #000;height:50px"><span class="lbl">Receiver's Signature :</span></div>
-      <div class="r" style="padding:6px 8px;font-weight:bold;font-size:13px">for ${esc(c.name.toUpperCase())}</div>
-      <div class="r" style="padding:24px 8px 6px;font-weight:bold;font-size:13px">Authorised Signatory</div>
-    </td>
-  </tr>
-</table>`;
+body{margin:0;color:black;font:11.4pt/1.09 "Arial Narrow","Liberation Sans Narrow",Arial,sans-serif;overflow-wrap:anywhere}
+.sheet{border:.3mm solid;max-width:191.4mm;margin:auto}
+header,.pair,.goods,.taxes,.bank,footer{border-bottom:.3mm solid}
+header{min-height:27mm;text-align:center;padding:1.6mm 1.7mm 1mm}
+.top{display:flex;justify-content:space-between}
+.title{font:700 12pt/1.05 Tahoma,Arial,sans-serif}
+h1{font:700 18pt/1.08 Tahoma,Arial,sans-serif;margin:0}
+.pair,footer,.taxes,.total,.bank,.kv{display:grid}
+.pair{grid-template-columns:49.6% 1fr}
+.pair>div{padding:1.65mm 1.3mm;min-height:12mm}
+.pair>div+div,footer>div+div,.taxes>.r,.total>b:last-child{border-left:.3mm solid}
+.kv{grid-template-columns:30mm 1fr}
+.pair .party{min-height:31.5mm;display:flex;flex-direction:column;padding-bottom:1mm}
+.party .kv{margin-top:auto;padding-top:2mm}
+table{border-collapse:collapse;font-size:10pt;line-height:1.15}
+.goods{width:100%;table-layout:fixed;height:84mm}
+th,td{text-align:left;vertical-align:top;padding:.5mm .8mm}
+th+th,td+td{border-left:.3mm solid}
+.r{text-align:right}
+.goods th{height:11.6mm;padding-top:2mm;border-bottom:.3mm solid}
+.goods tr{break-inside:avoid}
+.goods tbody tr:first-child td{padding-top:2mm}
+.goods tbody tr:not(:last-child){height:5mm}
+.goods :is(th,td):last-child{padding-right:2mm}
+.taxes,.total{grid-template-columns:83.5% 1fr;font-size:10pt;line-height:1.15}
+.taxes>div{padding:1.5mm 2mm;min-height:15.3mm}
+.levy{margin-left:53%;display:flex;justify-content:space-between;padding-right:4mm}
+.total>b{padding:1.5mm 1mm}
+.total>b:last-child{border-bottom:.3mm solid;padding-right:2mm}
+.summary{padding:1.5mm 1.4mm}
+.rates{width:auto;table-layout:auto}
+.rates th,.rates td{padding:0 1.3mm;white-space:nowrap}
+.rates tr>*:first-child{padding-left:0}
+.rates th{border-bottom:.2mm solid}
+.rates th+th,.rates td+td{border-left-width:.2mm}
+.words{margin-top:3.5mm;font-weight:bold}
+.bank{grid-template-columns:28mm 1fr;border-top:.3mm solid;min-height:11.6mm;padding:1.6mm 1.4mm;white-space:pre-line}
+footer{grid-template-columns:44.8% 1fr;border-bottom:0;min-height:31mm}
+.conditions{font-size:9.6pt;line-height:1.15;padding:1.4mm}
+ol{margin:0;padding:0;list-style-position:inside}
+.sign{display:flex;flex-direction:column;font-weight:bold}
+.sign div:first-child{border-bottom:.3mm solid;font-size:9.6pt;min-height:11mm;padding:1.4mm .9mm}
+.sign div+div{padding:2mm 3.6mm 1mm}
+.sign div:last-child{margin-top:auto}
+.end,footer,header,.pair,.bank{break-inside:avoid}
+@media screen{body{padding:8.2mm 0}}`;
+  const body = `<main class="sheet">
+  <header>
+    <div class="top"><b>${c.gstin ? "GSTIN : &nbsp;"+esc(c.gstin) : ""}</b><i>Original Copy</i></div>
+    <div class="title">${inv.registered ? "TAX INVOICE" : "BILL OF SUPPLY"}</div>
+    <h1>${seller}</h1>
+    <div>${esc((c.address || stateName(c.state) || "").toUpperCase())}</div>
+    ${c.phone ? "<div>Tel. : "+esc(c.phone)+"</div>" : ""}
+  </header>
+  <div class="pair">
+    <div><div class="kv"><span>Invoice No.</span><span>: &nbsp; ${esc(inv.number)}</span></div>
+    <div class="kv"><span>Dated</span><span>: &nbsp; ${esc(date)}</span></div></div>
+    <div><div class="kv"><span>Place of Supply</span><span>: &nbsp; ${placeOfSupply}</span></div>
+    <div class="kv"><span>Reverse Charge</span><span>: &nbsp; N</span></div></div>
+  </div>
+  <div class="pair">${party("Billed to",cu)}${party("Shipped to",inv.shippedTo || cu)}</div>
+  <table class="goods">
+    <colgroup>${[4.5,41,8,11.5,5,13.5,16.5].map(w => '<col style="width:'+w+'%">').join("")}</colgroup>
+    <thead><tr><th>S.N.</th><th>Description of Goods</th><th>HSN/SAC<br>Code</th><th class="r">Qty.</th><th>Unit</th><th class="r">Price</th><th class="r">Amount(₹)</th></tr></thead>
+    <tbody>${items}</tbody>
+  </table>
+  <div class="end">${taxes}
+    <div class="total r"><b>Grand Total ₹</b><b>${fmt2(inv.total)}</b></div>
+    <div class="summary">${taxSummary}<div class="words">${esc(amountInWords(inv.total))}</div></div>
+    <div class="bank"><b>Bank Details &nbsp;:</b><div>${esc(c.bank || "-")}</div></div>
+    <footer>
+      <div class="conditions"><b><u>Terms &amp; Conditions</u></b><div>E.&amp; O.E.</div>
+      <ol>${terms.map(x => "<li>"+esc(x)+"</li>").join("")}</ol></div>
+      <div class="sign"><div>Receiver's Signature &nbsp; :</div><div class="r">for ${seller}</div><div class="r">Authorised Signatory</div></div>
+    </footer>
+  </div></main>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(inv.number)}</title><style>${css}</style></head><body>${body}</body></html>`;
 }
 
@@ -898,10 +887,12 @@ function Settings({ account, company, data, meta, onSaveCompany, onLogout, onCle
 
 /* ───────────────────────── workspace (signed-in shell) ───────────────────────── */
 
+const GstReports = React.lazy(() => import("./GstReports.jsx"));
 const NAV = [
   { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { key: "sell", label: "Sell & Bill", icon: ShoppingCart },
   { key: "invoices", label: "Invoices", icon: Receipt },
+  { key: "gst", label: "GST Reports", icon: Download },
   { key: "stock", label: "Check Stock", icon: PackageSearch },
   { key: "update", label: "Update Stock", icon: PackagePlus },
   { key: "add", label: "Add New", icon: PlusCircle },
@@ -1148,6 +1139,9 @@ function Workspace({ account, initialData, onLogout }) {
             <SellPage key="sell" meta={meta} items={items} recipes={recipes} cart={cart} setCart={setCart} onCheckout={() => setCheckoutOpen(true)} />
           )}
           {page === "invoices" && <InvoicesPage meta={meta} list={invoices} onOpen={setViewInvoice} />}
+          {page === "gst" && <React.Suspense fallback={<p>Loading GST report…</p>}>
+            <GstReports company={company} invoices={invoices} saveState={saveState} />
+          </React.Suspense>}
           {page === "stock" && <StockPage meta={meta} items={items} onAdjust={adjustStock} onDelete={deleteItem} />}
           {page === "update" && (
             <UpdateStockPage meta={meta} items={items} onVoice={applyCommand} onScan={adjustStock} onBulk={bulkAdd} onAdjust={adjustStock} toast={toast} />

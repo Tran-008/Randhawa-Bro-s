@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import React, { useState, useEffect, useMemo } from "react";
 import { ShieldCheck, Building2, History, LogOut, Eye, KeyRound, CheckCircle2, XCircle, Copy, ArrowLeft } from "lucide-react";
 import { supabase } from "../lib/supa.js";
@@ -21,14 +22,14 @@ function Login({ onDone }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async () => {
-    if (busy) return;
+    if (busy || document.hidden) return;
     setBusy(true); setErr("");
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: pw });
     if (error) { setErr(error.message); setBusy(false); return; }
     try {
       onDone((await adminCompanies()).companies);
     } catch (e) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({scope:"local"});
       setErr(e.status === 403 ? "This account is not an administrator." : `Server error: ${e.message}`);
       setBusy(false);
     }
@@ -38,6 +39,7 @@ function Login({ onDone }) {
       <div className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-sm">
         <div className="mb-6 flex items-center gap-3"><ShieldCheck className="text-emerald-600" /><h1 className="text-lg font-bold">Stockly · Super admin</h1></div>
         <div className="space-y-4">
+          <p className="text-sm text-slate-600">Leaving or hiding this tab signs you out.</p>
           <input className={INPUT} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Admin email" />
           <input className={INPUT} type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Password"
             onKeyDown={(e) => e.key === "Enter" && submit()} />
@@ -248,18 +250,31 @@ function Audit() {
 }
 
 export default function Admin() {
+  const [generation, reset] = useState(0);
+  const lock = React.useCallback(() => {
+    // Clear the DOM and discard pending callbacks before a page can be cached.
+    flushSync(() => reset(n => n+1));
+    void supabase.auth.signOut({ scope: "local" }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    const onVisibility = () => { if (document.hidden) lock(); };
+    const onRestore = event => { if (event.persisted) lock(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", lock);
+    window.addEventListener("pageshow", onRestore);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", lock);
+      window.removeEventListener("pageshow", onRestore);
+    };
+  }, [lock]);
+  return <AdminSession key={generation} lock={lock} />;
+}
+
+function AdminSession({lock}) {
   const [companies,setCompanies] = useState(null);
   const [tab, setTab] = useState("pending");
   const [viewing, setViewing] = useState(null);
-
-  useEffect(() => {
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!data.session) return setCompanies(false);
-      try { setCompanies((await adminCompanies()).companies); } catch { setCompanies(false); }
-    });
-  }, []);
-
-  if (companies === null) return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading…</div>;
   if (!companies) return <Login onDone={setCompanies} />;
 
   const tabs = [
@@ -271,7 +286,7 @@ export default function Admin() {
     <div className="min-h-screen">
       <header className="flex items-center justify-between bg-emerald-950 px-3 sm:px-6 py-4 text-white">
         <div className="flex items-center gap-3"><img src="/stockly.svg" width="34" height="34" alt="" /><span className="font-semibold">Stockly · Super admin</span></div>
-        <button className="inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white" onClick={async () => { await supabase.auth.signOut(); setViewing(null); setTab("pending"); setCompanies(false); }}><LogOut size={16} />Sign out</button>
+        <button className="inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white" onClick={lock}><LogOut size={16} />Sign out</button>
       </header>
       <nav className="flex overflow-x-auto whitespace-nowrap gap-1 border-b border-slate-200 bg-white px-2 sm:px-6">
         {tabs.map((t) => {
