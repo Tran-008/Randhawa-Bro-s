@@ -273,7 +273,7 @@ function Landing({ onAuth }) {
 // mode: "signin" | "signup" | "forgot"
 function AuthScreen({ mode: start, onBack, onNotice }) {
   const [mode, setMode] = useState(start);
-  const [f, setF] = useState({ name: "", email: "", password: "" });
+  const [f, setF] = useState({ name: "", email: "", password: "", accepted: false });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => { setF((p) => ({ ...p, [k]: e.target.value })); setError(""); };
@@ -293,7 +293,8 @@ function AuthScreen({ mode: start, onBack, onNotice }) {
       if (mode === "signup") {
         if (!f.name.trim()) throw new Error("Enter your name.");
         if (f.password.length < 8) throw new Error("Password must be at least 8 characters.");
-        const { data, error: e } = await supabase.auth.signUp({ email, password: f.password, options: { data: { name: f.name.trim() }, emailRedirectTo: window.location.origin } });
+        if (!f.accepted) throw new Error("Please accept the terms to create your account.");
+        const { data, error: e } = await supabase.auth.signUp({ email, password: f.password, options: { data: { name: f.name.trim(), terms_version: "v13", terms_accepted_at: new Date().toISOString() }, emailRedirectTo: window.location.origin } });
         if (e) throw e;
         if (!data.session) return onNotice(`We sent a confirmation link to ${email}. Open it, then sign in here.`);
         return; // session exists: Root takes over
@@ -311,23 +312,23 @@ function AuthScreen({ mode: start, onBack, onNotice }) {
 
   return (
     <div className="grid min-h-screen bg-white lg:grid-cols-2">
-      <div className="relative hidden overflow-hidden bg-indigo-700 p-12 text-white lg:flex lg:flex-col lg:justify-between">
+      <div className="relative hidden overflow-hidden bg-emerald-950 p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-white/10" />
-        <div className="absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-violet-500/30" />
+        <div className="absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-lime-500/30" />
         <div className="relative flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/15"><Store size={20} /></div>
-          <span className="font-semibold">Randhawa Bro's Inventory Manager</span>
+          <img width="40" height="40" src="/stockly.svg" alt="" />
+          <span className="font-semibold">Stockly</span>
         </div>
         <div className="relative max-w-md">
           <h2 className="text-4xl font-bold leading-tight">Stock, billing and GST, in one place.</h2>
-          <p className="mt-4 text-indigo-100">Create your company, then wait for approval. Once approved, your stock, invoices and backups are ready to use.</p>
-          <ul className="mt-8 space-y-3 text-sm text-indigo-50">
+          <p className="mt-4 text-emerald-100">Create your company, then wait for approval. Once approved, your stock, invoices and backups are ready to use.</p>
+          <ul className="mt-8 space-y-3 text-sm text-emerald-50">
             <li className="flex gap-2"><ShieldCheck size={16} /> Your data is kept on secure servers</li>
             <li className="flex gap-2"><Receipt size={16} /> CGST+SGST or IGST invoices, chosen automatically</li>
             <li className="flex gap-2"><Sparkles size={16} /> Backups to USB and Google Drive</li>
           </ul>
         </div>
-        <p className="relative text-xs text-indigo-200">Team Randhawa Bro's</p>
+        <p className="relative text-xs text-emerald-200">Team Stockly</p>
       </div>
 
       <div className="flex items-center justify-center p-6 sm:p-12">
@@ -350,10 +351,20 @@ function AuthScreen({ mode: start, onBack, onNotice }) {
               </Field>
             )}
             {error && <Notice tone="error">{error}</Notice>}
+            {mode === "signup" && (
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <input type="checkbox" className="mt-1" checked={f.accepted}
+                  onChange={(e) => { setF({ ...f, accepted: e.target.checked }); setError(""); }} />
+                <span>I accept these terms. The platform operator can view my business records,
+                  including invoices and customer names, phone numbers and addresses, for supervision
+                  and support. I agree to inform customers and obtain consent where required under
+                  the Digital Personal Data Protection Act, 2023.</span>
+              </label>
+            )}
             <button onClick={submit} disabled={busy} className={primaryBtn}>{cta}</button>
           </div>
           <div className="mt-6 space-y-2 text-sm">
-            {mode === "signin" && <button onClick={() => setMode("forgot")} className="block text-indigo-600 hover:underline">Forgot password?</button>}
+            {mode === "signin" && <button onClick={() => setMode("forgot")} className="block text-emerald-600 hover:underline">Forgot password?</button>}
             {mode === "signin" && <button onClick={() => setMode("signup")} className="block text-slate-600 hover:underline">New here? Create an account</button>}
             {mode !== "signin" && <button onClick={() => setMode("signin")} className="block text-slate-600 hover:underline">Back to sign in</button>}
           </div>
@@ -393,8 +404,8 @@ function PendingScreen({ name, status, onSignOut, onRefresh }) {
     );
   }
   const text = status === "rejected"
-    ? "This company request was not approved. Please contact Randhawa Bro's for help."
-    : "This company's access is paused. Please contact Randhawa Bro's for help.";
+    ? "This company request was not approved. Please contact Stockly for help."
+    : "This company's access is paused. Please contact Stockly for help.";
   return (
     <SimpleCard>
       <h1 className="text-xl font-bold text-slate-900">Access not available</h1>
@@ -453,7 +464,7 @@ function CompanyFields({ value, onChange, showBusiness }) {
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
         <Field label="Company name *">
-          <input value={value.name} onChange={set("name")} placeholder="e.g. Randhawa Kirana Store" className={INPUT} />
+          <input value={value.name} onChange={set("name")} placeholder="e.g. Sunrise Kirana Store" className={INPUT} />
         </Field>
       </div>
       <Field label="GSTIN (optional)">

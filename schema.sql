@@ -42,3 +42,9 @@ alter table audit_log  enable row level security;
 -- After you create your super admin user in Supabase (Authentication → Users → Add user),
 -- make that user an administrator by running this, with your admin email:
 --   insert into admins (user_id) select id from auth.users where email = 'you@example.com';
+
+grant usage on schema public to service_role;
+grant select on public.admins to service_role;
+grant select, insert, update, delete on public.companies to service_role;
+grant select, insert, update on public.profiles to service_role;
+grant select, insert on public.audit_log to service_role;

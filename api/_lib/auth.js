@@ -7,6 +7,9 @@ export const db = () => {
     const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !key) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set in Vercel.");
+    if (key.startsWith("sb_publishable_") || key === process.env.VITE_SUPABASE_ANON_KEY) {
+      throw new Error("SUPABASE_SERVICE_ROLE_KEY contains a public key. Set the server secret in Vercel and redeploy.");
+    }
     service = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   }
   return service;
@@ -31,7 +34,8 @@ export async function currentUser(req) {
 // Owners: a signed-in user linked to a company through the profiles table.
 export async function requireOwner(req) {
   const user = await currentUser(req);
-  const { data: profile } = await db().from("profiles").select("id, company_id, must_change").eq("id", user.id).maybeSingle();
+  const { data: profile, error } = await db().from("profiles").select("id, company_id, must_change").eq("id", user.id).maybeSingle();
+  if (error) throw httpError(500, `Profile lookup failed: ${error.message}`);
   if (!profile) throw httpError(403, "No company is linked to this account.");
   return { user, profile };
 }

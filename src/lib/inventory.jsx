@@ -527,7 +527,7 @@ export function invoiceHTML(inv) {
   @media print{body{padding:12px}}
 </style></head><body>
 <header>
-  <div><h1>Randhawa Bro's</h1><div class="muted">${esc(inv.storeLabel)} · Inventory Manager</div></div>
+  <div><h1>Stockly</h1><div class="muted">${esc(inv.storeLabel)} · Inventory Manager</div></div>
   <div class="muted" style="text-align:right">Invoice #${esc(inv.number)}<br>${esc(inv.date)}</div>
 </header>
 <table><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
@@ -536,7 +536,7 @@ export function invoiceHTML(inv) {
   <div><span>GST 5% (incl.)</span><span>${money(gst)}</span></div>
   <div class="grand"><span>Total</span><span>${money(inv.total)}</span></div>
 </div>
-<footer>Thank you for shopping with Randhawa Bro's</footer>
+<footer>Thank you for shopping with Stockly</footer>
 </body></html>`;
 }
 
@@ -771,248 +771,8 @@ export function Modal({ title, onClose, children }) {
    HOMEPAGE
    ═════════════════════════════════════════════════════════════ */
 
-export const HOME_CSS = `
-@keyframes fadeUp { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
-@keyframes drift { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(48px,-36px) scale(1.12); } }
-@keyframes shimmer { to { background-position: 200% center; } }
-@keyframes floaty { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-14px) rotate(1deg); } }
-@keyframes pulseDot { 0%,100% { box-shadow: 0 0 0 0 rgba(52,211,153,.6); } 50% { box-shadow: 0 0 0 8px rgba(52,211,153,0); } }
-.fade-up { animation: fadeUp .9s cubic-bezier(.2,.7,.2,1) both; }
-.d1 { animation-delay: .08s } .d2 { animation-delay: .2s } .d3 { animation-delay: .32s } .d4 { animation-delay: .5s }
-.blob { position: absolute; border-radius: 9999px; filter: blur(90px); opacity: .5; animation: drift 16s ease-in-out infinite; pointer-events: none; }
-.grid-overlay { position: absolute; inset: 0; pointer-events: none;
-  background-image: linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px);
-  background-size: 56px 56px; -webkit-mask-image: radial-gradient(ellipse at center, black 25%, transparent 78%); mask-image: radial-gradient(ellipse at center, black 25%, transparent 78%); }
-.gradient-text { background: linear-gradient(90deg, #fb923c, #f472b6, #a78bfa, #34d399, #fb923c); background-size: 220% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 7s linear infinite; }
-.floaty { animation: floaty 7s ease-in-out infinite; }
-.live-dot { animation: pulseDot 2s infinite; }
-.glass { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-@media (prefers-reduced-motion: reduce) { .fade-up, .blob, .gradient-text, .floaty, .live-dot { animation: none !important; } }
-`;
-
-export const HOME_FEATURES = [
-  { icon: Mic, title: "Speak a restock", text: "Say “Restock 10 packets of Maggi” and the stock updates. Typed commands work everywhere." },
-  { icon: ScanBarcode, title: "Scan or type a SKU", text: "Barcodes and ISBNs move stock in or out with one tap." },
-  { icon: ChefHat, title: "Recipes that deduct themselves", text: "One paneer dish pulls 200 g paneer and 50 g butter from stock automatically." },
-  { icon: Bell, title: "Warnings before it's too late", text: "Low stock, out-of-stock and expiry alerts surface in one Needs-attention list." },
-  { icon: Receipt, title: "Bills in one click", text: "Every sale creates a printable invoice with GST, saved in the invoice history." },
-  { icon: Layers, title: "Any business, your categories", text: "Presets for shops and garages, plus a builder for any business you can describe." },
-];
-
-export const HOME_BUSINESSES = [
-  { id: "kirana", label: "Kirana", icon: Store, accent: "emerald" },
-  { id: "restaurant", label: "Cafe & Restaurant", icon: UtensilsCrossed, accent: "orange" },
-  { id: "book", label: "Book Depot", icon: BookOpen, accent: "violet" },
-  { id: "electrical", label: "Electrical", icon: Zap, accent: "sky" },
-  { id: "automobile", label: "Auto & Garage", icon: Car, accent: "rose" },
-  { id: "services", label: "Service Center", icon: Wrench, accent: "teal" },
-  { id: "hardware", label: "Hardware", icon: Hammer, accent: "indigo" },
-  { id: "pharmacy", label: "Medical Store", icon: Pill, accent: "amber" },
-  { id: "clothing", label: "Garments", icon: Shirt, accent: "fuchsia" },
-];
-
-export function HomePage({ onLaunch, onOpenBusiness, onSignIn }) {
-  return (
-    <div className="-mx-4 -mt-6 overflow-hidden bg-slate-950 text-white">
-      <style>{HOME_CSS}</style>
-
-      <div className="flex items-center justify-between px-6 py-5 sm:px-12">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-400 to-fuchsia-500 shadow-lg">
-            <Store size={18} />
-          </div>
-          <span className="text-sm font-bold tracking-tight">Randhawa Bro's</span>
-        </div>
-        <div className="flex gap-2">
-          <button onClick={onSignIn || onLaunch} className="rounded-full border border-white/20 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10">Sign in</button>
-          <button onClick={onLaunch} className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-slate-900 transition hover:scale-105">Get started</button>
-        </div>
-      </div>
-
-      <section className="relative isolate px-6 pb-24 pt-10 sm:px-12 sm:pt-16">
-        <div className="absolute inset-0 -z-10">
-          <div className="blob" style={{ width: 560, height: 560, left: -160, top: -180, background: "#f97316" }} />
-          <div className="blob" style={{ width: 480, height: 480, right: -120, top: 40, background: "#8b5cf6", animationDelay: "-5s" }} />
-          <div className="blob" style={{ width: 420, height: 420, left: "38%", bottom: -220, background: "#10b981", animationDelay: "-9s" }} />
-          <div className="grid-overlay" />
-        </div>
-
-        <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-5">
-          <div className="lg:col-span-3">
-            <span className="fade-up glass inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium text-white/85">
-              <span className="live-dot h-2 w-2 rounded-full bg-emerald-400" />
-              Live demo · built for shops that run on instinct
-            </span>
-            <h1 className="fade-up d1 mt-7 text-5xl font-black leading-[1.02] tracking-tight sm:text-7xl">
-              Every shelf, counter <span className="gradient-text">&amp; bill</span> on one screen.
-            </h1>
-            <p className="fade-up d2 mt-6 max-w-xl text-lg leading-relaxed text-white/70">
-              Speak a restock, scan a barcode, bill a customer and know what runs out before it does. Kirana stores, cafés, bookshops, electricals, garages and service centres, all in one app.
-            </p>
-            <div className="fade-up d3 mt-10 flex flex-wrap gap-3">
-              <button
-                onClick={onLaunch}
-                className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 via-fuchsia-500 to-violet-500 px-7 py-3.5 text-sm font-bold text-white shadow-xl shadow-fuchsia-500/25 transition hover:scale-105"
-              >
-                <LayoutDashboard size={16} />
-                Get started
-                <ArrowRight size={16} className="transition group-hover:translate-x-1" />
-              </button>
-              <a href="#how" className="glass inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold text-white transition hover:bg-white/10">
-                See how it works
-              </a>
-            </div>
-
-            <div className="fade-up d4 mt-14 grid max-w-xl grid-cols-3 gap-6">
-              {[
-                ["10+", "business types"],
-                ["3", "ways to take in stock"],
-                ["1 tap", "to a printed bill"],
-              ].map(([n, l]) => (
-                <div key={l}>
-                  <p className="text-3xl font-black text-white">{n}</p>
-                  <p className="mt-1 text-xs uppercase tracking-wider text-white/55">{l}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="fade-up d3 relative lg:col-span-2">
-            <div className="floaty glass rounded-3xl p-6 shadow-2xl">
-              <div className="mb-4 flex items-center justify-between">
-                <p className="text-xs font-semibold uppercase tracking-widest text-white/60">Today at the counter</p>
-                <span className="rounded-full bg-emerald-400/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">Live</span>
-              </div>
-              <div className="space-y-2.5 font-mono text-sm">
-                {[
-                  ["2 × Maggi Masala Noodles", "₹28"],
-                  ["1 × Amul Butter", "₹58"],
-                  ["3 × Parle-G Biscuits", "₹30"],
-                ].map(([a, b]) => (
-                  <div key={a} className="flex justify-between rounded-xl bg-white/5 px-3 py-2.5">
-                    <span className="text-white/85">{a}</span>
-                    <span className="text-white">{b}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-4">
-                <span className="text-sm text-white/60">Total incl. GST</span>
-                <span className="text-2xl font-black">₹116</span>
-              </div>
-              <div className="mt-5 space-y-2">
-                <div className="flex items-center gap-2 rounded-xl bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
-                  <AlertTriangle size={14} /> Parle-G is low: 1 packet left (min 10)
-                </div>
-                <div className="flex items-center gap-2 rounded-xl bg-rose-400/10 px-3 py-2 text-xs text-rose-200">
-                  <PackageX size={14} /> Tata Tea Gold is out of stock
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="px-6 py-24 sm:px-12">
-        <div className="mx-auto max-w-6xl">
-          <p className="text-xs font-semibold uppercase tracking-widest text-orange-300">What it does</p>
-          <h2 className="mt-3 max-w-2xl text-3xl font-black tracking-tight sm:text-5xl">Built for the counter, not the spreadsheet.</h2>
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {HOME_FEATURES.map((f) => {
-              const Icon = f.icon;
-              return (
-                <div key={f.title} className="glass group rounded-2xl p-6 transition hover:-translate-y-1 hover:bg-white/10">
-                  <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-orange-400 to-fuchsia-500 shadow-lg transition group-hover:scale-110">
-                    <Icon size={20} />
-                  </div>
-                  <h3 className="text-lg font-bold">{f.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-white/65">{f.text}</p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      <section className="px-6 pb-24 sm:px-12">
-        <div className="mx-auto max-w-6xl">
-          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">Pick your business</p>
-          <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-5xl">Open it straight into your world.</h2>
-          <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            {HOME_BUSINESSES.map((b) => {
-              const Icon = b.icon;
-              return (
-                <button
-                  key={b.id}
-                  onClick={() => onOpenBusiness(b.id)}
-                  className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-5 text-left transition hover:-translate-y-1 hover:border-white/25"
-                >
-                  <div className={`absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br opacity-30 blur-xl transition group-hover:opacity-60 ${ACCENT[b.accent].tile}`} />
-                  <div className={`relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow ${ACCENT[b.accent].tile}`}>
-                    <Icon size={18} />
-                  </div>
-                  <p className="relative mt-4 text-sm font-semibold">{b.label}</p>
-                  <p className="relative mt-1 flex items-center gap-1 text-xs text-white/50 transition group-hover:text-white/80">
-                    Open <ArrowRight size={12} />
-                  </p>
-                </button>
-              );
-            })}
-            <button
-              onClick={() => onOpenBusiness("__create")}
-              className="group rounded-2xl border border-dashed border-white/25 p-5 text-left transition hover:-translate-y-1 hover:border-white/50"
-            >
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
-                <Plus size={18} />
-              </div>
-              <p className="mt-4 text-sm font-semibold">Your own business</p>
-              <p className="mt-1 text-xs text-white/50">Create with your categories</p>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <section id="how" className="px-6 pb-24 sm:px-12">
-        <div className="mx-auto max-w-6xl">
-          <p className="text-xs font-semibold uppercase tracking-widest text-violet-300">How it works</p>
-          <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-5xl">Three steps. No training needed.</h2>
-          <div className="mt-12 grid gap-5 md:grid-cols-3">
-            {[
-              ["01", "Add your stock", "Type items, books or dishes once. Set low-stock alerts and expiry dates."],
-              ["02", "Update by voice or scan", "Say “Sold 2 packets of Parle-G”, scan a barcode, or drop in a CSV from your supplier."],
-              ["03", "Bill and print", "Tap the items a customer buys. The invoice opens ready to print, and stock drops automatically."],
-            ].map(([n, t, d]) => (
-              <div key={n} className="glass relative overflow-hidden rounded-3xl p-7">
-                <p className="gradient-text text-6xl font-black">{n}</p>
-                <h3 className="mt-4 text-xl font-bold">{t}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-white/65">{d}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="px-6 pb-24 sm:px-12">
-        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-gradient-to-br from-orange-500 via-fuchsia-600 to-violet-700 p-10 shadow-2xl sm:p-16">
-          <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-white/15 blur-2xl" />
-          <div className="pointer-events-none absolute -bottom-24 left-10 h-72 w-72 rounded-full bg-amber-300/25 blur-2xl" />
-          <div className="relative flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-white/75">Ready when you are</p>
-              <h2 className="mt-3 max-w-xl text-3xl font-black tracking-tight sm:text-5xl">Start managing your stock in under a minute.</h2>
-            </div>
-            <button onClick={onLaunch} className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-7 py-3.5 text-sm font-bold text-slate-900 shadow-xl transition hover:scale-105">
-              Get started <ArrowRight size={16} />
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <footer className="border-t border-white/10 px-6 py-8 text-center text-xs text-white/45 sm:px-12">
-        Randhawa Bro's Inventory Manager · Team Randhawa Bro's · Hackathon MVP
-      </footer>
-    </div>
-  );
-}
+import { HomePage } from "../HomePage.jsx";
+export { HomePage };
 
 /* ═════════════════════════════════════════════════════════════
    HEADER, PAGE TABS, HERO
@@ -1034,7 +794,7 @@ export function Header({ meta, stores, onStore, onCreate, onHome }) {
               <BrandIcon size={20} />
             </div>
             <div className="text-left">
-              <p className="text-sm font-bold leading-tight text-slate-900">Randhawa Bro's</p>
+              <p className="text-sm font-bold leading-tight text-slate-900">Stockly</p>
               <p className="text-xs leading-tight text-slate-500">Inventory Manager</p>
             </div>
           </button>
@@ -1312,7 +1072,7 @@ function InvoiceModal({ invoice, onClose, onPrint, onDownload }) {
 
         <div className="m-5 rounded-xl border border-dashed border-slate-300 p-5 font-mono text-xs text-slate-700">
           <div className="text-center">
-            <p className="text-sm font-bold text-slate-900">RANDHAWA BRO'S</p>
+            <p className="text-sm font-bold text-slate-900">Stockly</p>
             <p className="text-[11px] text-slate-500">{invoice.storeLabel}</p>
             <p className="mt-1 text-[11px] text-slate-500">{invoice.date}</p>
           </div>
@@ -2651,7 +2411,7 @@ function LegacyApp() {
       id: uid(),
       store: activeId,
       storeLabel: meta.label,
-      number: `RBI-${Date.now().toString().slice(-6)}`,
+      number: `STK-${Date.now().toString().slice(-6)}`,
       date: new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }),
       lines: cart.map((l) => ({ id: l.id, name: l.name, qty: l.qty, price: l.price })),
       total,

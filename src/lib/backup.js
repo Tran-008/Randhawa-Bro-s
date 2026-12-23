@@ -2,7 +2,7 @@
 // USB / local: Chrome and Edge can save straight to a chosen drive; other browsers download the file.
 // Google Drive: uploads to the owner's Drive using the drive.file scope (only files this app creates).
 
-const FORMAT = "randhawa-inventory-backup";
+const FORMAT = "stockly-inventory-backup";
 
 export function makeBackup(companyName, data) {
   const payload = { format: FORMAT, version: 1, exportedAt: new Date().toISOString(), company: companyName, data };
@@ -38,7 +38,7 @@ export function readBackupFile(file) {
   return file.text().then((text) => {
     let parsed;
     try { parsed = JSON.parse(text); } catch { throw new Error("This file is not a valid backup."); }
-    if (parsed.format !== FORMAT || !parsed.data?.company) throw new Error("This file is not a Randhawa Bro's backup.");
+    if (![FORMAT, "randhawa-inventory-backup"].includes(parsed?.format) || !parsed.data?.company) throw new Error("This file is not a Stockly backup.");
     return parsed;
   });
 }

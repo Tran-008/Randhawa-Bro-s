@@ -1,4 +1,4 @@
-# Randhawa Bro's Inventory Manager
+# Stockly
 
 Stock, billing and GST for small businesses. Owners create their own company; a super admin approves it. Data is stored in Supabase, the app runs on Vercel.
 

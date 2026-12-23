@@ -6,7 +6,7 @@ import { configured } from "./lib/supa.js";
 function Fallback({ message }) {
   return (
     <div style={{ fontFamily: "system-ui, sans-serif", padding: 32, maxWidth: 640, margin: "40px auto", lineHeight: 1.5 }}>
-      <h1 style={{ fontSize: 22 }}>Randhawa Bro's Inventory Manager</h1>
+      <h1 style={{ fontSize: 22 }}>Stockly</h1>
       <p>{message}</p>
     </div>
   );
